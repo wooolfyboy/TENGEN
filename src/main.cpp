@@ -26,6 +26,7 @@
 #include "audio/audio.h"
 #include "probe/ir.h"
 #include "core/perf.h"
+#include "core/blackbox.h"
 
 
 // Earliest hook before setup(): backlight off so uninitialised screen garbage is not visible.
@@ -76,6 +77,7 @@ void setup() {
   audioBegin();          // speaker: UI sounds
   irBegin();             // background IR receiver (emergency shutdown trigger)
   satBegin();            // saved satellite orbits (Gallery > Globe)
+  bbBegin();             // Black Box (PSRAM ring + LittleFS archive)
   navBegin();
   navDraw(millis());
   crumbWatchdogStart();                // from here a hang > 15 s = reboot with the step logged
@@ -94,6 +96,7 @@ void loop() {
   crumb("pc poll"); pcPoll(now);                        // lines from the laptop over USB (PC)
   crumb("usb out"); webLinkPump();                     // to USB: web page and PC app stream
   crumb("nav tick"); navTick(now);                       // work of the open section (scans, sweeps)
+  crumb("blackbox"); bbTick(now);                        // Black Box auto-log + Watch mode
 
   powerIdleTick(now);
   confirmFirmware(now);

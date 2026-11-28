@@ -26,6 +26,7 @@
 #include "probe/ir.h"
 #include "probe/nfc.h"
 #include "locator/locator.h"
+#include "core/blackbox.h"
 
 // combined IR · NFC section so the main menu stays compact
 static int s_probeScr = 0;
@@ -67,7 +68,7 @@ static const Section probeSection = {
 };
 
 static const Section* const SECTIONS[] = {
-  &bleSection, &locatorSection, &wifiSection, &webSection, &pcSection,
+  &bleSection, &locatorSection, &wifiSection, &webSection, &watchSection, &pcSection,
   &gallerySection, &subghzSection, &soundSection, &probeSection, &settingsSection
 };
 static const int N_SECTIONS = sizeof(SECTIONS) / sizeof(SECTIONS[0]);

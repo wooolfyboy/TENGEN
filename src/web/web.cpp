@@ -12,6 +12,7 @@
 #include <esp_ota_ops.h>
 #include <esp_random.h>
 #include "core/jsonutil.h"
+#include "core/blackbox.h"
 #include "core/timeutil.h"
 #include "web/web.h"
 #include "core/perf.h"
@@ -517,16 +518,31 @@ struct QueryArgs : ApiArgs {
 static const char* const API_PATHS[] = {
   "/api/ble", "/api/bledev", "/api/wifi", "/api/sub", "/api/sens", "/api/snd", "/api/loc2x", "/api/pagever", "/api/settings",
   "/api/set", "/api/label", "/api/act", "/api/pckey", "/api/loc", "/api/info", "/api/ver",
+  "/api/bb/info", "/api/bb/frames", "/api/bb/events", "/api/bb/clear", "/api/bb/flush",
 };
 
 // true: path is known (reply in o)
 static bool apiHandle(const char* path, const ApiArgs& A, String& o) {
   auto is = [&](const char* p) { return !strcmp(path, p); };
-  // while the Web section is closed (PC app over USB) do not touch the radio, only settings and info
+  // while the Web section is closed (PC app over USB) do not touch the radio, only settings, archive and info
   if (!s_on && !(is("/api/pagever") || is("/api/settings") || is("/api/set") || is("/api/label") || is("/api/act") ||
-                 is("/api/pckey") || is("/api/loc") || is("/api/info") || is("/api/ver"))) {
+                 is("/api/pckey") || is("/api/loc") || is("/api/info") || is("/api/ver") ||
+                 is("/api/bb/info") || is("/api/bb/frames") || is("/api/bb/events") || is("/api/bb/clear") || is("/api/bb/flush"))) {
     o = "{\"ok\":false,\"err\":\"open Web on the stick\"}"; return true;
   }
+  if (is("/api/bb/info"))   { bbInfoJson(o); return true; }
+  if (is("/api/bb/frames")) {
+    uint32_t since = A.has("since") ? (uint32_t)strtoul(A.get("since").c_str(), nullptr, 10) : 0;
+    int lim = A.has("limit") ? A.get("limit").toInt() : 240;
+    bbFramesJson(o, since, lim); return true;
+  }
+  if (is("/api/bb/events")) {
+    uint32_t since = A.has("since") ? (uint32_t)strtoul(A.get("since").c_str(), nullptr, 10) : 0;
+    int lim = A.has("limit") ? A.get("limit").toInt() : 120;
+    bbEventsJson(o, since, lim); return true;
+  }
+  if (is("/api/bb/clear"))  { bbClear(); o = "{\"ok\":true}"; return true; }
+  if (is("/api/bb/flush"))  { bbFlush(); o = "{\"ok\":true}"; return true; }
   if (is("/api/ble")) { bleJson(o); return true; }
   if (is("/api/bledev")) { bleDevJson((uint32_t)strtoul(A.get("id").c_str(), nullptr, 10), o); return true; }
   if (is("/api/wifi")) { o = s_wifiJson; return true; }

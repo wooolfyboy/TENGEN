@@ -80,8 +80,8 @@ const hanko = (g, x, y, sz, ch, col, filled = false) => {
 const blink = (t, hz = 1) => (S.cfg && !S.cfg.al_blink) || (t * hz) % 1 < 0.6;
 
 T.views.push({
-  id: 'hq', title: 'HQ', subs: ['Command', 'Holo 3D', 'Locator 3D', 'Autopilot'], sub: 0,
-  want() { return this.sub === 2 ? 'loc,ble' : 'ble,wifi,snd,sens,wx,pc,ir,nfc'; },
+  id: 'hq', title: 'HQ', subs: ['Command', 'Holo 3D', 'Locator 3D', 'Archive', 'Autopilot'], sub: 0,
+  want() { return this.sub === 2 ? 'loc,ble' : this.sub === 3 ? 'st' : 'ble,wifi,snd,sens,wx,pc,ir,nfc'; },
   mount(main) {
     this.root = T.el('div', 'view'); const st = T.el('div', 'stage'); this.root.appendChild(st); this.cv = T.canvas(st); main.appendChild(this.root);
     this.sweep = 0; this.wf = []; this.wfPk = -1; this.lvl = 0; this.alertT = -99; this.alertTxt = null;
@@ -89,14 +89,17 @@ T.views.push({
     this.rips = [];
     if (T.hqHolo) T.hqHolo.init(this);
     if (T.hqLoc) T.hqLoc.init(this);
+    if (T.hqBB) T.hqBB.init(this);
     this.cv.cv.addEventListener('pointerup', e => { if (this.sub !== 0) return; const h = T.hits.at(e.offsetX, e.offsetY); if (h && h.go) T.app.go(h.go); });
     this.alUI();
     if (this.alBtn) this.alBtn.hidden = this.sub !== 0;
+    if (T.hqBB) T.hqBB.onSub(this.sub);
   },
   onSub(i) {
     if (this.alBtn) this.alBtn.hidden = i !== 0;
     if (this.alBack && i !== 0) this.alBack.hidden = true;
-    if (i === 3) {
+    if (T.hqBB) T.hqBB.onSub(i);
+    if (i === 4) {
       if (T.auto) T.auto.start();
     } else if (T.auto && T.auto.on && !T.auto._switching) {
       T.auto.stop();
@@ -116,7 +119,7 @@ T.views.push({
     const pan = T.el('div', 'hq-al'); back.appendChild(pan);
     this.root.appendChild(btn); this.root.appendChild(back);
     this.alBtn = btn; this.alBack = back;
-    this.onLang = () => { btn.innerHTML = '⚙ ' + T.tr('ALERTS') + ' · <b class="kj">警報設定</b>'; if (!back.hidden && this.alRender) this.alRender(); };
+    this.onLang = () => { btn.innerHTML = '⚙ ' + T.tr('ALERTS') + ' · <b class="kj">警報設定</b>'; if (!back.hidden && this.alRender) this.alRender(); if (T.hqBB) T.hqBB.onLang(); };
     const api = path => fetch(T.apiBase() + path, { cache: 'no-store' }).then(r => r.json());
     const row = it => {
       let ctl;
@@ -169,6 +172,7 @@ T.views.push({
     try {
       if (this.sub === 1 && T.hqHolo) T.hqHolo.frame(dt, t, o.g, o.w, o.h - off);
       else if (this.sub === 2 && T.hqLoc) T.hqLoc.frame(dt, t, o.g, o.w, o.h - off);
+      else if (this.sub === 3) { o.g.fillStyle = E.bg; o.g.fillRect(0, 0, o.w, o.h - off); }
       else this.frame3(dt, t, o.g, o.w, o.h - off);
     } finally { o.g.restore(); }
     for (const q of T.hits.list) q.y += off;
@@ -178,7 +182,18 @@ T.views.push({
     T.hits.clear();
     const now = performance.now(), u = Math.min(w / 96, h / 60), m = u * 0.8;
     this.sweep = (this.sweep + dt * 1.45) % T.TAU;
+    const tmFr = T.hqBB ? T.hqBB.activeFrame(dt) : null;
+    this.tmFr = tmFr;
     this.track(now, t); this.wfTick(dt); this.actTick(dt, t);
+    if (tmFr) {
+      const k = T.ease(dt, 4);
+      this.lvl += (tmFr.threat / 100 - this.lvl) * k;
+      this.parts = this.parts || { ble: 0, rf: 0, snd: 0, prb: 0 };
+      this.parts.ble += (T.clamp(tmFr.ble / 25) - this.parts.ble) * k;
+      this.parts.rf  += (T.clamp(tmFr.sub / 5) - this.parts.rf) * k;
+      this.parts.snd += (T.clamp((tmFr.aud + 80) / 70) - this.parts.snd) * k;
+      this.partsEn = { ble: true, rf: !!(tmFr.flags & 16), snd: tmFr.aud > -99, prb: true };
+    }
     for (let i = this.rips.length - 1; i >= 0; i--) {
       this.rips[i].p += dt * 0.45;
       if (this.rips[i].p >= 1) this.rips.splice(i, 1);
@@ -215,6 +230,7 @@ T.views.push({
     this.wfPanel(g, m, yBot, bw, botH, u, dt);
     this.lvlPanel(g, m * 2 + bw, yBot, w - 3 * m - bw, botH, u, dt, t);
     this.log(g, m, yLog, w - 2 * m, logH, u, t);
+    if (tmFr && T.hqBB) T.hqBB.drawOverlay(g, w, h, u, E, tmFr);
 
     const coarse = this._coarse ?? (this._coarse = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches));
     if (T.Q.scan && !K() && !coarse) {
@@ -716,10 +732,11 @@ T.views.push({
     jp(g, '記録', x + u * 2.55, my, u * 1.18, E.or, 'left');
     let lx = x + u * 5.5;
     g.save(); g.beginPath(); g.rect(lx, y, w - (lx - x), h); g.clip();
-    const tagCol = { BLE: E.red, IR: E.cy, NFC: E.or2, '433': E.grn, SUB: E.red, PC: E.txt, PWR: E.red };
-    if (!S.events.length) tx(g, T.tr('QUIET SO FAR'), lx, my, u * 0.78, E.dim);
-    for (const ev of S.events.slice(0, 8)) {
-      const s1 = hms(new Date(ev.t)) + ' ', s2 = ev.tag + ' ', s3 = String(ev.text);
+    const tagCol = { BLE: E.red, TRK: E.red, IN: E.grn, OUT: E.cy, PROX: E.or2, IR: E.cy, NFC: E.or2, '433': E.grn, SUB: E.red, PEAK: E.red, PC: E.txt, PWR: E.red };
+    const evList = (this.tmFr && T.hqBB) ? T.hqBB.activeEvents(this.tmFr.ts) : S.events.slice(0, 8);
+    if (!evList.length) tx(g, T.tr('QUIET SO FAR'), lx, my, u * 0.78, E.dim);
+    for (const ev of evList) {
+      const s1 = (ev._ts || hms(new Date(ev.t))) + ' ', s2 = ev.tag + ' ', s3 = String(ev.text);
       font(g, u * 0.76, FC(), '500 ');
       tx(g, s1, lx, my, u * 0.76, E.txt, FC(), 'left', '500 '); lx += g.measureText(s1).width;
       tx(g, s2, lx, my, u * 0.76, ev.alert ? E.red : tagCol[ev.tag] || E.or, FC(), 'left', '500 '); lx += g.measureText(s2).width;

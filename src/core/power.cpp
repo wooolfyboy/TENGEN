@@ -13,6 +13,7 @@
 #include "core/settings.h"
 #include "core/ui.h"
 #include "core/crumb.h"
+#include "core/blackbox.h"
 #include "audio/audio.h"
 
 uint32_t g_powerHold = 0;
@@ -52,6 +53,7 @@ void sleepNow() {
 
 void powerOff() {
   settingsSaveNow();
+  bbFlush();
   strip.clear(); strip.show();
   uint32_t t0 = millis();
   for (;;) {
@@ -70,6 +72,7 @@ void powerOff() {
 void powerEmergency() {
   crumb("evil mode");
   settingsSaveNow();
+  bbFlush();
   // wake screen to full brightness even if dimmed or turned off from tablet
   g_screenOff = false;
   tft.writecommand(0x29);
