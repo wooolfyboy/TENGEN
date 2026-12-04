@@ -10,18 +10,6 @@
 #else
 #include <stdint.h>
 #include <stddef.h>
-#ifndef strlcpy
-inline size_t strlcpy(char* dst, const char* src, size_t size) {
-  size_t len = 0;
-  while (src && src[len]) len++;
-  if (size > 0) {
-    size_t copy = len >= size ? size - 1 : len;
-    for (size_t i = 0; i < copy; i++) dst[i] = src[i];
-    dst[copy] = 0;
-  }
-  return len;
-}
-#endif
 #ifndef constrain
 template <typename T, typename A, typename B>
 inline T constrain(T x, A lo, B hi) {
@@ -31,6 +19,17 @@ inline T constrain(T x, A lo, B hi) {
 #endif
 #include <string.h>
 #include <ctype.h>
+
+static inline size_t devStrlcpy(char* dst, const char* src, size_t size) {
+  size_t len = 0;
+  while (src && src[len]) len++;
+  if (size > 0) {
+    size_t copy = len >= size ? size - 1 : len;
+    for (size_t i = 0; i < copy; i++) dst[i] = src[i];
+    dst[copy] = 0;
+  }
+  return len;
+}
 
 // ---------- device types ----------
 enum DevType : uint8_t {
@@ -231,15 +230,15 @@ inline void decodeIntel(const AdvInfo& a, BleIntel& out) {
   if (a.fastPairId) {
     out.flags |= DF_PAIRING;
     const char* fm = fastPairModel(a.fastPairId);
-    if (fm) strlcpy(out.model, fm, sizeof(out.model));
-    strlcpy(out.state, "Fast Pair", sizeof(out.state));
+    if (fm) devStrlcpy(out.model, fm, sizeof(out.model));
+    devStrlcpy(out.state, "Fast Pair", sizeof(out.state));
   }
   if (!a.hasMfr || a.mfrLen < 2) return;
 
   // Microsoft Swift Pair (0x0006, beacon type 0x03)
   if (a.cid == 0x0006 && a.mfr[0] == 0x03) {
     out.flags |= DF_PAIRING;
-    strlcpy(out.state, "Swift Pair", sizeof(out.state));
+    devStrlcpy(out.state, "Swift Pair", sizeof(out.state));
     return;
   }
 
@@ -252,7 +251,7 @@ inline void decodeIntel(const AdvInfo& a, BleIntel& out) {
   if (msgType == 0x07 && a.mfrLen >= 10) {
     uint16_t mid = ((uint16_t)a.mfr[3] << 8) | a.mfr[4];
     const char* am = appleAudioModel(mid);
-    if (am) strlcpy(out.model, am, sizeof(out.model));
+    if (am) devStrlcpy(out.model, am, sizeof(out.model));
     uint8_t st = a.mfr[5];
     bool flipped = (st & 0x20) == 0;
     uint8_t b0 = a.mfr[6] & 0x0F;         // primary pod (0..10 -> 0..100%, 15 = N/A)
@@ -269,9 +268,9 @@ inline void decodeIntel(const AdvInfo& a, BleIntel& out) {
     else if (out.batC <= 100) out.bat = out.batC;
     if (st & 0x0A) out.flags |= DF_IN_EAR;
     if (a.mfrLen >= 9 && (a.mfr[8] & 0x08) == 0) out.flags |= DF_LID_OPEN;
-    if (out.flags & DF_IN_EAR)        strlcpy(out.state, "In ear", sizeof(out.state));
-    else if (out.flags & DF_LID_OPEN) strlcpy(out.state, "Case open", sizeof(out.state));
-    else                              strlcpy(out.state, "In case", sizeof(out.state));
+    if (out.flags & DF_IN_EAR)        devStrlcpy(out.state, "In ear", sizeof(out.state));
+    else if (out.flags & DF_LID_OPEN) devStrlcpy(out.state, "Case open", sizeof(out.state));
+    else                              devStrlcpy(out.state, "In case", sizeof(out.state));
     return;
   }
 
@@ -279,11 +278,11 @@ inline void decodeIntel(const AdvInfo& a, BleIntel& out) {
   if (msgType == 0x10 && a.mfrLen >= 4) {
     uint8_t act = a.mfr[2] & 0x0F;
     switch (act) {
-      case 0x00: strlcpy(out.state, "Screen off", sizeof(out.state)); break;
-      case 0x01: case 0x03: strlcpy(out.state, "Lock screen", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
-      case 0x05: case 0x07: case 0x0B: strlcpy(out.state, "Screen on", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
-      case 0x09: strlcpy(out.state, "Media / Video", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
-      case 0x0A: strlcpy(out.state, "Active / Call", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
+      case 0x00: devStrlcpy(out.state, "Screen off", sizeof(out.state)); break;
+      case 0x01: case 0x03: devStrlcpy(out.state, "Lock screen", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
+      case 0x05: case 0x07: case 0x0B: devStrlcpy(out.state, "Screen on", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
+      case 0x09: devStrlcpy(out.state, "Media / Video", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
+      case 0x0A: devStrlcpy(out.state, "Active / Call", sizeof(out.state)); out.flags |= DF_ACTIVE; break;
       default:   break;
     }
     return;
@@ -293,14 +292,14 @@ inline void decodeIntel(const AdvInfo& a, BleIntel& out) {
   if (msgType == 0x0E && a.mfrLen >= 8) {
     out.flags |= DF_HOTSPOT | DF_ACTIVE;
     if (a.mfr[4] <= 100) out.bat = a.mfr[4];
-    strlcpy(out.state, "Hotspot", sizeof(out.state));
+    devStrlcpy(out.state, "Hotspot", sizeof(out.state));
     return;
   }
 
   // 0x05: AirDrop
   if (msgType == 0x05) {
     out.flags |= DF_ACTIVE;
-    strlcpy(out.state, "AirDrop", sizeof(out.state));
+    devStrlcpy(out.state, "AirDrop", sizeof(out.state));
     return;
   }
 
@@ -312,9 +311,9 @@ inline void decodeIntel(const AdvInfo& a, BleIntel& out) {
     out.bat = BAT_MAP[bCode];
     if (msgLen >= 0x19) {
       out.flags |= DF_SEPARATED;
-      strlcpy(out.state, "Separated!", sizeof(out.state));
+      devStrlcpy(out.state, "Separated!", sizeof(out.state));
     } else {
-      strlcpy(out.state, "Near owner", sizeof(out.state));
+      devStrlcpy(out.state, "Near owner", sizeof(out.state));
     }
     return;
   }
