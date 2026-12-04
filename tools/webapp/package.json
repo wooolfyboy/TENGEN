@@ -11,6 +11,6 @@
     "check": "python check_i18n.py"
   },
   "devDependencies": {
-    "vite": "^6.4.6"
+    "vite": "^8.4.0"
   }
 }
