@@ -1,5 +1,5 @@
 # TENGEN Desktop для macOS: окно (системный WebKit через pyobjc) + монитор ПК
-pywebview[cocoa]>=5.0
+pywebview[cocoa]>=6.2.1
 pyserial
 psutil
 pystray
