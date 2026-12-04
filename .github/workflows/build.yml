@@ -120,11 +120,14 @@ jobs:
 
             One firmware for both languages: choose **English** or **Русский** on the device at first start (later: Settings › Language). Your settings are kept when you update.
 
+            > **Upgrading from v1.0.x:** v1.1 uses a new 16 MB partition layout (separate LittleFS `webui` partition). Update **over USB** using `flash_tengen.html` or `tengen_full_0x0.bin` (your settings in NVS are preserved). Later v1.1+ updates work over Wi-Fi OTA.
+
             | File | What it is |
             |---|---|
             | **flash_tengen.html** | The easiest way to install. Open it in Chrome or Edge, press *Install firmware* and choose the device. |
             | **tengen_full_0x0.bin** | Full image for USB flashing at address 0x0 (esptool or esptool-js). |
             | **tengen_firmware_ota.bin** | Wireless update: Web section on the device → open the page → Update. |
+            | **tengen_webui.bin** | WebUI LittleFS partition image (1 MB): wireless WebUI update via `/update-webui` or the Recovery page. |
             | **tengen_tablet.apk** | TENGEN Tablet for Android. Copy it to the tablet, open it and allow installation. |
             | **tengen_desktop.exe** | TENGEN Desktop for Windows: the dashboard and PC monitor, over USB or Wi-Fi. |
             | **TENGEN-Desktop-mac.zip**, **TENGEN-Desktop-linux-x86_64.AppImage** | TENGEN Desktop for macOS and Linux — *experimental*: built and smoke-tested automatically, not yet tested on real hardware. Reports welcome. |
@@ -136,11 +139,14 @@ jobs:
 
             Одна прошивка на оба языка: **English** или **Русский** выбирается на устройстве при первом включении (потом — Настройки › Язык). Настройки при обновлении сохраняются.
 
+            > **Обновление с v1.0.x:** в v1.1 изменилась таблица разделов 16 МБ (выделен отдельный LittleFS-раздел `webui`). Первый раз обновитесь **по USB** через `flash_tengen.html` или `tengen_full_0x0.bin` (настройки в NVS сохранятся). Дальнейшие обновления v1.1+ работают по Wi-Fi OTA.
+
             | Файл | Назначение |
             |---|---|
             | **flash_tengen.html** | Самый простой способ. Откройте файл в Chrome или Edge, нажмите «Установить прошивку» и выберите устройство. |
             | **tengen_full_0x0.bin** | Полный образ для прошивки по USB с адреса 0x0 (esptool или esptool-js). |
             | **tengen_firmware_ota.bin** | Обновление по Wi-Fi: раздел «Веб» на устройстве → открыть страницу → «Обновление». |
+            | **tengen_webui.bin** | Образ LittleFS-раздела WebUI (1 МБ): беспроводное обновление веб-интерфейса через `/update-webui` или страницу восстановления. |
             | **tengen_tablet.apk** | TENGEN Tablet для Android. Скопируйте на планшет, откройте и разрешите установку. |
             | **tengen_desktop.exe** | TENGEN Desktop для Windows: панель управления и монитор ПК, по USB или Wi-Fi. |
             | **TENGEN-Desktop-mac.zip**, **TENGEN-Desktop-linux-x86_64.AppImage** | TENGEN Desktop для macOS и Linux — *экспериментально*: собирается и проходит пробный запуск автоматически, на реальных компьютерах ещё не проверялся. Будем рады отзывам. |

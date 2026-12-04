@@ -211,7 +211,7 @@ static uint32_t s_hbMs = 0;
 static uint32_t s_calcMs = 0;
 static uint16_t s_matchedCnt = 0;
 static uint32_t s_calToastMs = 0;
-static char     s_calMsg[40] = "";
+static char     s_calMsg[64] = "";
 
 static bool ensurePsram() {
   if (!s_rawObs)  s_rawObs  = psAlloc<RawBleObs>((size_t)SWARM_MAX_NODES * MAX_RAW_PER_NODE);

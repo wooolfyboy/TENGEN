@@ -30,6 +30,9 @@ jobs:
         run: |
           python -m py_compile tools/desktop/*.py tools/pc_monitor/pc_monitor.py
           python tools/desktop/test_events.py
+          python tools/desktop/test_bridge.py
+          python tools/desktop/test_transport.py
+          python tools/desktop/test_audit.py
       - name: Build .app
         run: python tools/desktop/build_xplat.py mac
       - name: Smoke run (start the app for 25 s, check the log)
@@ -65,6 +68,9 @@ jobs:
         run: |
           python -m py_compile tools/desktop/*.py tools/pc_monitor/pc_monitor.py
           python tools/desktop/test_events.py
+          python tools/desktop/test_bridge.py
+          python tools/desktop/test_transport.py
+          python tools/desktop/test_audit.py
       - name: Build binary
         run: python tools/desktop/build_xplat.py linux
       - name: Self-test (packaged binary imports window engine and all modules)
