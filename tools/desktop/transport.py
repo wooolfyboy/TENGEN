@@ -3,6 +3,7 @@
 import base64
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import struct
@@ -20,7 +21,27 @@ import proto  # noqa: E402
 _PC_MON = os.path.join(_HERE, "..", "pc_monitor")
 if _PC_MON not in sys.path:
     sys.path.insert(0, _PC_MON)
-import pc_monitor as pm  # noqa: E402
+
+if importlib.util.find_spec("psutil") and importlib.util.find_spec("serial"):
+    import pc_monitor as pm  # noqa: E402
+else:
+    class _FallbackPm:
+        _write_lock = threading.Lock()
+
+        @staticmethod
+        def send(port, data):
+            with _FallbackPm._write_lock:
+                port.write(data)
+
+        @staticmethod
+        def find_port():
+            return None
+
+        @staticmethod
+        def open_port(_dev):
+            raise RuntimeError("pyserial not installed")
+
+    pm = _FallbackPm
 
 
 def _default_log(*a):

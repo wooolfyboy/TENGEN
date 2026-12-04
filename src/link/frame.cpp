@@ -667,3 +667,70 @@ WsParseRes wsDecodeClientFrame(uint8_t* buf, size_t bufLen,
   consumedOut = pos + (size_t)plen;
   return WS_OK;
 }
+
+static inline uint32_t rol32(uint32_t v, unsigned n) {
+  return (v << n) | (v >> (32u - n));
+}
+
+static void sha1ProcessBlock(uint32_t h[5], const uint8_t blk[64]) {
+  uint32_t w[80];
+  for (int i = 0; i < 16; i++) {
+    int o = i * 4;
+    w[i] = ((uint32_t)blk[o] << 24) | ((uint32_t)blk[o + 1] << 16) |
+           ((uint32_t)blk[o + 2] << 8) | (uint32_t)blk[o + 3];
+  }
+  for (int i = 16; i < 80; i++) {
+    w[i] = rol32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+  }
+
+  uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+  for (int i = 0; i < 80; i++) {
+    uint32_t f, k;
+    if (i < 20)      { f = (b & c) | ((~b) & d);           k = 0x5A827999u; }
+    else if (i < 40) { f = b ^ c ^ d;                      k = 0x6ED9EBA1u; }
+    else if (i < 60) { f = (b & c) | (b & d) | (c & d);    k = 0x8F1BBCDCu; }
+    else             { f = b ^ c ^ d;                      k = 0xCA62C1D6u; }
+    uint32_t temp = rol32(a, 5) + f + e + k + w[i];
+    e = d; d = c; c = rol32(b, 30); b = a; a = temp;
+  }
+
+  h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
+}
+
+void sha1Compute(const uint8_t* data, size_t len, uint8_t out[20]) {
+  if (!out) return;
+  uint32_t h[5] = {
+    0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u
+  };
+  if (!data) len = 0;
+
+  size_t off = 0;
+  while (off + 64 <= len) {
+    sha1ProcessBlock(h, data + off);
+    off += 64;
+  }
+
+  uint8_t blk[64];
+  size_t rem = len - off;
+  memset(blk, 0, sizeof(blk));
+  if (rem) memcpy(blk, data + off, rem);
+  blk[rem] = 0x80;
+
+  if (rem >= 56) {
+    sha1ProcessBlock(h, blk);
+    memset(blk, 0, sizeof(blk));
+  }
+
+  uint64_t bitLen = ((uint64_t)len) << 3;
+  for (int i = 0; i < 8; i++) {
+    blk[56 + i] = (uint8_t)((bitLen >> (56 - i * 8)) & 0xFFu);
+  }
+  sha1ProcessBlock(h, blk);
+
+  for (int i = 0; i < 5; i++) {
+    out[i * 4]     = (uint8_t)((h[i] >> 24) & 0xFFu);
+    out[i * 4 + 1] = (uint8_t)((h[i] >> 16) & 0xFFu);
+    out[i * 4 + 2] = (uint8_t)((h[i] >> 8)  & 0xFFu);
+    out[i * 4 + 3] = (uint8_t)(h[i]         & 0xFFu);
+  }
+}

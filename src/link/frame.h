@@ -191,3 +191,6 @@ WsParseRes wsDecodeClientFrame(uint8_t* buf, size_t bufLen,
                                size_t& payloadLenOut,
                                size_t& consumedOut,
                                size_t maxPayload = FRAME_MAX_PAYLOAD);
+
+// Self-contained FIPS 180-4 SHA-1 digest (used for RFC 6455 Sec-WebSocket-Accept)
+void sha1Compute(const uint8_t* data, size_t len, uint8_t out[20]);

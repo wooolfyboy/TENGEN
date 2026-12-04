@@ -9,7 +9,7 @@
 
 void drawWebScreen(const WebView& v, const uint8_t* qr, int n) {
   const int W = spr.width();
-  char buf[40];
+  char buf[64];
   spr.fillSprite(C_BG());
   if (!v.ok) {
     uiHeader(L("Web", "Веб"), L("error", "ошибка"), true);

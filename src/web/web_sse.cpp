@@ -6,7 +6,6 @@
 #include <WebServer.h>
 #include <lwip/sockets.h>
 #include <mbedtls/base64.h>
-#include <mbedtls/sha1.h>
 #include <errno.h>
 #include <strings.h>
 #include "web/web.h"
@@ -264,7 +263,7 @@ void webWsUpgrade() {
   char concat[128];
   snprintf(concat, sizeof(concat), "%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key.c_str());
   unsigned char sha1[20];
-  mbedtls_sha1((const unsigned char*)concat, strlen(concat), sha1);
+  sha1Compute((const uint8_t*)concat, strlen(concat), sha1);
   unsigned char acc[48];
   size_t accLen = 0;
   mbedtls_base64_encode(acc, sizeof(acc), &accLen, sha1, sizeof(sha1));

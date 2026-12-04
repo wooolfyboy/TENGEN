@@ -391,6 +391,25 @@ static void test_100_bulk_transfers_with_drops() {
   std::printf("OK   100 consecutive 256KB bulk transfers with injected 64B drops -> 0 corruptions\n");
 }
 
+static void checkSha1Hex(const char* input, const char* expectedHex) {
+  uint8_t digest[20];
+  sha1Compute((const uint8_t*)input, input ? strlen(input) : 0, digest);
+  char hex[41];
+  for (int i = 0; i < 20; i++) std::snprintf(hex + i * 2, 3, "%02x", digest[i]);
+  hex[40] = '\0';
+  CHECK(strcmp(hex, expectedHex) == 0);
+}
+
+static void test_sha1() {
+  checkSha1Hex("", "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+  checkSha1Hex("abc", "a9993e364706816aba3e25717850c26c9cd0d89d");
+  checkSha1Hex("dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+               "b37a4f2cc0624f1690f64606cf385945b2bec4ea");
+  checkSha1Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+               "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
+  std::printf("OK   SHA-1 FIPS 180-4 vectors (empty, abc, RFC6455 WS accept, 56B boundary)\n");
+}
+
 int main() {
   test_crc16();
   test_cobs_roundtrip_and_edges();
@@ -399,6 +418,7 @@ int main() {
   test_websocket_frames();
   test_bandwidth_reduction();
   test_100_bulk_transfers_with_drops();
-  std::printf("7 host frame tests passed\n");
+  test_sha1();
+  std::printf("8 host frame tests passed\n");
   return 0;
 }
