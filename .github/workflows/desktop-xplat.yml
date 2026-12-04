@@ -43,7 +43,7 @@ jobs:
           path: dist/TENGEN-Desktop-mac.zip
       - name: Release
         if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag }}
           files: dist/TENGEN-Desktop-mac.zip
@@ -120,7 +120,7 @@ jobs:
           path: dist/TENGEN-Desktop-linux-x86_64.AppImage
       - name: Release
         if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag }}
           files: dist/TENGEN-Desktop-linux-x86_64.AppImage
