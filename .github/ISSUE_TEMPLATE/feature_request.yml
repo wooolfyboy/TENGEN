@@ -1,0 +1,25 @@
+name: Feature Request / Предложение
+description: Suggest an improvement or new capability for TENGEN
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to see? / Что предлагаете добавить?
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use Case / Зачем это нужно?
+      description: Describe how this fits your daily workflow or RF monitoring scenario.
+    validations:
+      required: true
+  - type: checkboxes
+    id: guardrails
+    attributes:
+      label: Project Rules / Правила проекта
+      options:
+        - label: This request keeps TENGEN strictly RX-only (no RF/IR transmission or NFC card writing) and 100% local-first (zero cloud).
+          required: true

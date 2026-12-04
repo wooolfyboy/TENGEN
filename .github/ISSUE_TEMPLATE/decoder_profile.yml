@@ -1,0 +1,30 @@
+name: Declarative Decoder Profile / Профиль декодера
+description: Share or request a /decoders/*.json profile for OOK, IR, or BLE sensors
+title: "[Decoder]: "
+labels: ["decoder"]
+body:
+  - type: dropdown
+    id: protocol_kind
+    attributes:
+      label: Decoder Type / Тип протокола
+      options:
+        - OOK (433 / 868 MHz)
+        - IR Remote
+        - BLE Sensor / Beacon
+    validations:
+      required: true
+  - type: input
+    id: device_name
+    attributes:
+      label: Device / Sensor Model
+      placeholder: "e.g. Oregon Scientific THGR122NX / Samsung TV Remote"
+    validations:
+      required: true
+  - type: textarea
+    id: json_or_capture
+    attributes:
+      label: JSON Profile or Raw Capture / JSON-профиль или сырой захват
+      description: See docs/decoders/README.md for schema details.
+      render: json
+    validations:
+      required: true

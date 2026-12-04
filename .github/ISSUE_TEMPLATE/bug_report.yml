@@ -1,0 +1,57 @@
+name: Bug Report / Сообщить об ошибке
+description: Report a firmware, WebUI, Desktop, or Android app issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug in **TENGEN**! Please fill in the details below so we can reproduce it quickly.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component / Компонент
+      options:
+        - Firmware (T-Embed CC1101 Plus)
+        - WebUI (LittleFS / Browser)
+        - Flasher (flash_tengen.html)
+        - TENGEN Desktop (Windows / macOS / Linux)
+        - TENGEN Tablet (Android APK)
+        - TENGEN Swarm (nodes/ear_unified)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / Версия
+      description: Firmware/App version (e.g. v1.1)
+      placeholder: "v1.1"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware & OS / Железо и ОС
+      description: Board revision, SD card / nRF24 presence, OS or Android tablet model
+      placeholder: "LilyGO T-Embed CC1101 Plus, microSD 32GB, Windows 11"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / Шаги воспроизведения
+      placeholder: |
+        1. Flash v1.1 via flash_tengen.html
+        2. Open section ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs Actual Behavior / Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots / Логи или скриншоты
+      description: Paste serial logs, desktop.log, or attach screenshots if applicable.
