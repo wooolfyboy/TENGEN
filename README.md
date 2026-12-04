@@ -19,6 +19,7 @@ on the LilyGO T-Embed CC1101 Plus, on a tablet (TENGEN Tablet) and on a computer
 ![style](https://img.shields.io/badge/theme-DENKO-02090b?style=flat-square&labelColor=3fd9ff)
 ![style](https://img.shields.io/badge/theme-KURENAI-0b0b0b?style=flat-square&labelColor=e5262f)
 
+[**Web Flasher**](https://wooolfyboy.github.io/TENGEN/) ·
 [**Download**](https://github.com/wooolfyboy/TENGEN/releases/latest) ·
 [What you need](#-what-you-need) ·
 [Quick start](#-quick-start) ·

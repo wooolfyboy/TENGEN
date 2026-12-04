@@ -19,6 +19,7 @@ Bluetooth · Wi-Fi · Sub-GHz · ИК · NFC · звук · монитор ПК 
 ![style](https://img.shields.io/badge/theme-DENKO-02090b?style=flat-square&labelColor=3fd9ff)
 ![style](https://img.shields.io/badge/theme-KURENAI-0b0b0b?style=flat-square&labelColor=e5262f)
 
+[**Веб-флешер**](https://wooolfyboy.github.io/TENGEN/) ·
 [**Скачать**](https://github.com/wooolfyboy/TENGEN/releases/latest) ·
 [Что нужно](#-что-нужно) ·
 [Быстрый старт](#-быстрый-старт) ·

@@ -31,6 +31,7 @@ permissions:
   contents: write
   id-token: write
   attestations: write
+  pages: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -84,7 +85,14 @@ jobs:
           cp $B/firmware.bin dist/tengen_firmware_ota.bin
           cp $B/littlefs.bin dist/tengen_webui.bin
           # single-file installer (English and Russian on one page): open in Chrome/Edge → "Install"
-          python tools/flasher/make_flasher.py dist/tengen_full_0x0.bin dist/flash_tengen.html "${{ inputs.release_tag || github.ref_name }}" --webui dist/tengen_webui.bin
+          VER="${{ inputs.release_tag }}"
+          if [ -z "$VER" ]; then
+            case "${{ github.ref }}" in
+              refs/tags/v*) VER="${{ github.ref_name }}" ;;
+              *) VER="v$(tr -d '\r\n' < VERSION)" ;;
+            esac
+          fi
+          python tools/flasher/make_flasher.py dist/tengen_full_0x0.bin dist/flash_tengen.html "$VER" --webui dist/tengen_webui.bin
           ls -la dist
 
       - name: Size budgets (fail if something grew unexpectedly; raise the limit on purpose if it should)
@@ -130,6 +138,8 @@ jobs:
             One firmware for both languages: choose **English** or **Русский** on the device at first start (later: Settings › Language). Your settings are kept when you update.
 
             > **Upgrading from v1.0.x:** v1.1 uses a new 16 MB partition layout (separate LittleFS `webui` partition). Update **over USB** using `flash_tengen.html` or `tengen_full_0x0.bin` (your settings in NVS are preserved). Later v1.1+ updates work over Wi-Fi OTA.
+            >
+            > **Online Web Flasher (no download needed):** [wooolfyboy.github.io/TENGEN](https://wooolfyboy.github.io/TENGEN/) (Chrome / Edge).
 
             | File | What it is |
             |---|---|
@@ -151,6 +161,8 @@ jobs:
             Одна прошивка на оба языка: **English** или **Русский** выбирается на устройстве при первом включении (потом — Настройки › Язык). Настройки при обновлении сохраняются.
 
             > **Обновление с v1.0.x:** в v1.1 изменилась таблица разделов 16 МБ (выделен отдельный LittleFS-раздел `webui`). Первый раз обновитесь **по USB** через `flash_tengen.html` или `tengen_full_0x0.bin` (настройки в NVS сохранятся). Дальнейшие обновления v1.1+ работают по Wi-Fi OTA.
+            >
+            > **Онлайн Веб-флешер (без скачивания):** [wooolfyboy.github.io/TENGEN](https://wooolfyboy.github.io/TENGEN/) (Chrome / Edge).
 
             | Файл | Назначение |
             |---|---|
@@ -394,3 +406,35 @@ jobs:
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/SHA256SUMS.txt
+
+  pages:
+    runs-on: ubuntu-latest
+    needs: firmware
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download firmware & flasher artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: firmware-${{ github.sha }}
+          path: page_src
+
+      - name: Prepare GitHub Pages site
+        run: |
+          mkdir -p site
+          cp page_src/flash_tengen.html site/index.html
+          touch site/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
