@@ -38,7 +38,7 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
@@ -161,7 +161,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: firmware            # the release is created by the firmware job; this only adds the PDFs
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
@@ -195,7 +195,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: firmware
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
@@ -267,7 +267,7 @@ jobs:
     runs-on: windows-latest
     needs: firmware                  # firmware creates the release; this only adds the exe
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
@@ -306,7 +306,7 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
