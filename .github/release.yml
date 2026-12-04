@@ -1,0 +1,35 @@
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: "📡 Firmware & Hardware"
+      labels:
+        - firmware
+        - hardware
+    - title: "🖥 WebUI, Desktop & Android"
+      labels:
+        - webapp
+        - desktop
+        - android
+    - title: "🧩 Declarative Decoders"
+      labels:
+        - decoder
+    - title: "✨ Enhancements"
+      labels:
+        - enhancement
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+    - title: "📖 Documentation"
+      labels:
+        - documentation
+    - title: "🔧 Maintenance & Dependencies"
+      labels:
+        - dependencies
+        - github_actions
+    - title: "Other Changes"
+      labels:
+        - "*"

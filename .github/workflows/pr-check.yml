@@ -1,0 +1,58 @@
+# Lightweight verification workflow for Pull Requests.
+# Runs only fast host-side checks (WebApp, C++ host tests, Desktop unit tests)
+# with strictly read-only permissions — safe for external/fork PRs.
+name: pr-check
+
+on:
+  pull_request:
+    branches: ['main']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'fonts/*.txt'
+      - '.gitignore'
+      - '.gitattributes'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: tools/webapp/package-lock.json
+
+      - name: WebApp bundle, i18n parity & offline audit
+        run: |
+          cd tools/webapp
+          npm ci --no-audit --no-fund
+          cd ../..
+          python tools/webapp/build.py --check
+          node tools/webapp/test_audit.mjs
+
+      - name: Host C++ test suites
+        run: python tools/intel_test/run_tests.py
+
+      - name: Desktop syntax & unit tests
+        run: |
+          python -m py_compile tools/desktop/*.py tools/pc_monitor/pc_monitor.py
+          python tools/desktop/test_events.py
+          python tools/desktop/test_bridge.py
+          python tools/desktop/test_transport.py
+          python tools/desktop/test_audit.py

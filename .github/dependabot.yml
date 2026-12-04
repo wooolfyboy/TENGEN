@@ -9,3 +9,33 @@ updates:
       actions:
         patterns:
           - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/tools/webapp"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    groups:
+      webapp-deps:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
+    directory: "/app"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    groups:
+      android-deps:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directory: "/tools/desktop"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    groups:
+      desktop-deps:
+        patterns:
+          - "*"
