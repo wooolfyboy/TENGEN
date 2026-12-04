@@ -58,6 +58,12 @@ All API routes are `GET`, return `application/json` with `Cache-Control: no-stor
 | `/api/sub` | `m` mode (0 spectrum, 1 monitor, 2 sensors), `b` band (0..3, default 1) | Switches the CC1101 into that mode and returns the current state (`subJson`: spectrum `cur`/`peak` arrays, or monitor `floor`, `burst`, `events`, `rssi[]`, `ev[]`) |
 | `/api/sens` | `b` band | 433 MHz sensors (mode 2): `on`, `pk`, `noise`, `sensors[]`, `last` |
 | `/api/snd` | | Microphone / sound: `en`, `ok`, `lv`, `pk`, `hz`, `e`, `b[]` (bands 0..100) |
+| `/api/loc2x` | `base`, `a=cal`, `id` | 2-stick Stereo BLE Locator state (`base`, `ofs`, `ear`, `nodes[]`), set baseline distance (`base`), or run 1-tap Reference Anchor calibration (`a=cal`) |
+| `/api/bb/info` | | Black Box stats (`fsOk`, `watchOn`, `totalFrames`, `totalEvents`, `fsUsedBytes`, `fsCapBytes`, etc.) |
+| `/api/bb/frames` | `since`, `limit` | Recorded 32-byte telemetry snapshots from PSRAM + LittleFS |
+| `/api/bb/events` | `since`, `limit` | Recorded 48-byte RF/probe/watch events |
+| `/api/bb/flush` | | Flush dirty PSRAM Black Box records to LittleFS |
+| `/api/bb/clear` | | Wipe PSRAM rings and LittleFS `/bb/` archive |
 | `/api/pagever` | | `{"sha":"<sha256 of the page>","gz":<gzip size>}` - the page version, see section 6 |
 | `/api/settings` | | All settings by page: `{"pages":[{"id","name","items":[{"k","name","hint","type":"enum/range/bool/info","v",…}]}]}` |
 | `/api/set` | `k`, `v` | Change one setting. `enum`: option name or number; `bool`: `1/true/on`; `range`: integer. Reply `{"ok":true,"item":{…}}` or `{"ok":false,"err":"…"}`. Theme, language, battery and version are read-only here ("change it on the device") |
@@ -69,7 +75,7 @@ All API routes are `GET`, return `application/json` with `Cache-Control: no-stor
 | `/api/ver` | | `{"build":…,"slot":"<running OTA partition label>","max":<free space for a new image>}` |
 | `POST /update` | multipart, file field | Firmware upload, see section 5 |
 
-While the Web section is closed (this only happens over USB), the radio-related routes (`ble`, `bledev`, `wifi`, `sub`, `sens`, `snd`) answer `{"ok":false,"err":"open Web on the stick"}`; settings, info, labels, actions, `pckey`, `loc`, `pagever` and `ver` still work.
+While the Web section is closed (this only happens over USB), the radio-related routes (`ble`, `bledev`, `wifi`, `sub`, `sens`, `snd`, `loc2x`) answer `{"ok":false,"err":"open Web on the stick"}`; settings, info, labels, actions, `pckey`, `loc`, `pagever`, `ver` and `/api/bb/*` still work.
 
 **The `?tab=` hint.** The `/lite` page and the polling fallback of the tablet add `tab=ov|ble|wifi|sub|snd|sys|upd` to every request. `noteTab()` stores it, and `webTick()` uses it to decide what to run: Bluetooth for the Overview and Bluetooth tabs, network scanning for Overview and Wi-Fi, and so on. Nothing else runs ("only what is looked at"). Once an SSE client is connected, its subscription (`want=`) takes over from the tab hint.
 
@@ -93,7 +99,7 @@ data: {"name":"TENGEN","up":123,...}
 
 ### Subscription: `want=`
 
-The request line is scanned by `parseWant()` for substrings: `ble`, `wifi`, `snd`, `sub`, `pc`, `wx`, `ir`, `nfc`, `sens` in `want=` (comma-separated, default `ble,wifi`), plus `sm=` (Sub-GHz mode, default 0) and `sb=` (band, default 1). `ir` and `nfc` start from the current generation counter, so old taps are not replayed. The `st` event is always sent.
+The request line is scanned by `parseWant()` for substrings: `ble`, `wifi`, `snd`, `sub`, `pc`, `wx`, `ir`, `nfc`, `sens`, `loc` in `want=` (comma-separated, default `ble,wifi`), plus `sm=` (Sub-GHz mode, default 0) and `sb=` (band, default 1). `ir` and `nfc` start from the current generation counter, so old taps are not replayed. The `st` event is always sent.
 
 Capacity: 2 Wi-Fi clients (`SSE_NET`) plus 1 slot for the USB app (`USB_SLOT`), 3 in total. If both Wi-Fi slots are busy a new connection evicts slot 0. The side effects of a subscription are real: `wx` turns on Bluetooth, microphone and a 433.92 MHz monitor; `sens` switches the CC1101 into packet-decoding mode; `ir` and `nfc` start those receivers and stop them 4 s after the last subscriber is gone.
 
@@ -112,6 +118,7 @@ Capacity: 2 Wi-Fi clients (`SSE_NET`) plus 1 slot for the USB app (`USB_SLOT`), 
 | `sens` | on a new 433 MHz packet (at most every 150 ms) or every 1 s | same as `/api/sens` |
 | `ir` | on each received IR burst | `{"p":protocol,"addr","cmd","bits","brand","rep","raw":[µs…],"t"}` |
 | `nfc` | on each card tap | `{"fam","hint","uid" (masked),"atqa","sak","ndef":[…],"present","t"}`; without a reader `{"err":"no reader"}` |
+| `loc` | every 250 ms, if subscribed | 2-stick Locator 2x state: `base`, `ofs`, `ear`, `nodes[]` (`x`, `z`, `err`, `r1`, `r2`, `both`, `type`, `label`) |
 
 The `pc` event is `{"live":0|1, …}`; while the PC program is silent it is just `{"live":0}`. Otherwise it carries `age`, `host`, `cpu`, `ghz`, `c[]` (per core), `ram`, `ru`, `rt` (GB), `disk`, `dr`/`dw` (MB/s), `nd`/`nu` (KB/s), `bat`, `plug`, `up`, `top`, `vol`, `mute`, optionally `trk` (`t`, `a`, `app`, `play`, `pos`, `dur`; `pos` is extrapolated by the device between updates) and `city` (towers `[name, cpu%, MB, active, slot]`).
 
@@ -241,8 +248,18 @@ Settings are stored with the Arduino `Preferences` API (flash NVS). Namespaces f
 
 | Namespace | Keys | Notes |
 |---|---|---|
-| `radar` | `range`, `thresh`, `ledbr`, `scrbr`, `dim`, `snd`, `mic`, `click`, `th2` (theme), `langv` + `lang`, `auled`, `ausrc`, `city`, `gpsok` / `gpslat` / `gpslon`, `tz`, `bltick`, `wftick`, `wrange`, `band`, alert thresholds `alnear`, `alnew`, `altrk`, `alnewf`, `alwarm`, `alsens`, `alwarn`, `alalarm`, `alcble`, `alcrf`, `alcsnd`, `alcprb`, `alblink`, `alplate` | All ints except `gpsok` (bool) and `gpslat/lon` (float). Values are clamped to their ranges on load (`src/core/settings.cpp`). Changes mark the settings dirty and are written 3 s after the last change (autosave) |
+| `radar` | `range`, `thresh`, `ledbr`, `scrbr`, `dim`, `snd`, `mic`, `click`, `th2` (theme), `langv` + `lang`, `auled`, `ausrc`, `city`, `gpsok` / `gpslat` / `gpslon`, `tz`, `bltick`, `wftick`, `wrange`, `band`, alert thresholds `alnear`..`alplate`, emergency `emvol`, `emled`, `emsec`, `emirp`, `emira`, `emirc` | All ints except `gpsok` (bool) and `gpslat/lon` (float). Values are clamped to their ranges on load (`src/core/settings.cpp`). Changes mark the settings dirty and are written 3 s after the last change (autosave) |
+| `loc` | `base`, `ofs`, `aid`, `az`, `amean` | Locator 2x baseline distance (m), antenna offset (dB), Reference Anchor id, depth (m), and baseline mean RSSI |
 | `labels` | `l` | Blob: array of `{uint8 mac[6]; char name[21]}`, up to 32 entries; when full the oldest is evicted. Names are cut to 20 bytes at a UTF-8 boundary |
 | `sats` | `n0..n3`, `a0..a3`, `b0..b3` | Satellite name and the two TLE lines, up to `SAT_MAX` = 4; written only when the epoch of a received `TLE` line changed |
 
 `langv` is written only after a real language choice (picker or Settings); while it is absent the language picker is shown at start. The old `lang` key is only a hint for updates from early test builds. `/api/set` runs the same setter as the on-device menu (`setVal`) and so the same validation and autosave; the call is also logged in the crash "breadcrumb" (`crumb("api set k=v")`).
+
+Black Box telemetry and events are stored in LittleFS under `/bb/` (segmented binary ring files + `meta.bin`, 2 MB budget), rather than NVS.
+
+## 8. ESP-NOW protocol (Locator 2x, Channel 6)
+
+When **Locator 2x** is active (`src/locator/locator.cpp`), the T-Embed locks Wi-Fi to Channel 6 and exchanges packed binary frames over ESP-NOW with **M5StickC Plus Ear #2** (`nodes/m5stickc_plus/src/main.cpp`):
+
+- **Ear #2 → T-Embed (`EarPacket`, magic `"TGN1"`):** `nodeId` (1), `batPct` (0..100), `flags` (bit 0 = USB/charging), `count` (0..28), `seq` (`uint32`), and up to 28 `EarEntry` records (`mac[6]`, `rssi`, `type`).
+- **T-Embed → Ear #2 (`AckPacket`, magic `"TGNA"`):** `channel` (6), `active` (1), `matched` (`uint16`). Once the first `"TGN1"` arrives, the T-Embed registers Ear #2 as a unicast ESP-NOW peer for zero-drop link ACKs.

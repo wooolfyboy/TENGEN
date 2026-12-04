@@ -77,7 +77,7 @@ The wire formats themselves (HTTP API, SSE events, `@`-lines, OTA) are described
    peripheral power).
 4. `Serial` with enlarged buffers (RX 2048, TX 8192) at 115200 on the native USB-CDC.
 5. `inputBegin`, `displayBegin`, `ledsBegin`, `settingsBegin`, `batBegin`, `bootScreen`, `bleBegin`,
-   `audioBegin`, `satBegin`, `navBegin`, first `navDraw`.
+   `audioBegin`, `satBegin`, `irBegin`, `bbBegin`, `navBegin`, first `navDraw`.
 6. `crumbWatchdogStart()` - the watchdog starts only now, so a slow boot animation cannot trip it.
 
 Two details exist to avoid a visible flash of garbage on the screen: `initVariant()` and a global
@@ -104,8 +104,8 @@ the microphone and speaker tasks are pinned to core 1). One pass:
 | 4 | `ledsTick()`, `batTick(now)` | LED animation; battery re-read every 2 s |
 | 5 | `pcPoll(now)` | read lines from USB (budget 2048 bytes per pass), dispatch to PC monitor or `@` link |
 | 6 | `webLinkPump()` | page transfer in chunks and the USB write queue |
-| 7 | `navTick(now)` | `tick()` of the open section (scans, sweeps, the Web server) |
-| 8 | `powerIdleTick(now)`, `confirmFirmware(now)` | auto-dim, OTA confirmation |
+| 7 | `navTick(now)` | `tick()` of the open section (scans, sweeps, Locator 2x, the Web server) |
+| 8 | `bbTick(now)`, `powerIdleTick(now)`, `confirmFirmware(now)` | Black Box / Watch cycle, auto-dim, OTA confirmation |
 | 9 | draw (if the frame interval has passed) | `bleUpdate`, `navDraw` (or the power-hold gauge), `settingsAutosave` |
 | 10 | `perfLoop`, `perfTick`, `delay(5)` | timing statistics; 5 ms yield |
 
@@ -159,7 +159,7 @@ Optional function pointers may be null (for example Bluetooth has no `tick`).
 
 `src/core/menu.cpp` keeps the state (`s_cur` open section or -1, `s_menuSel`, `s_sub`, `s_subSel`) and
 routes input: `navClick`, `navRotate`, `navBack`, `navTick`, `navDraw`. The card order is the array
-`SECTIONS[]` (Bluetooth, Wi-Fi, Sub-GHz, Sound, IR, NFC, Web, PC, Gallery, Settings). The main menu shows
+`SECTIONS[]` (Bluetooth, Locator, Wi-Fi, Web, Watch, PC, Gallery, Sub-GHz, Sound, IR·NFC, Settings). The main menu shows
 5 cards at a time and scrolls the strip with the selection. `navOpen(const Section*)` lets code outside
 the menu open a section - the desktop app uses it to open Web when it connects over USB.
 
@@ -187,10 +187,12 @@ TENGEN's radios, microphone and CC1101 are **off in the main menu**. A section t
 | Resource | On | Off |
 |---|---|---|
 | Bluetooth scan | `bleEnter()` -> `bleRadioOn()` | `bleLeave()` -> `bleRadioOff()` |
+| Locator 2x | `locEnter()` -> Channel 6 Wi-Fi + ESP-NOW + NimBLE | `locLeave()` -> ESP-NOW & radios off |
 | Wi-Fi scan / capture | `wifiEnter()` (first turns BLE off: "one antenna shared by both"); packet capture only on screens that need it (Activity, Clients) | `wifiLeave()`: `promOff()`, `wifiRadioOff()` |
+| Watch ("Дозор") | `bbTick()` periodically wakes BLE, Wi-Fi, Sub-GHz, Audio (15 s USB / 30 s battery) while armed | stops radios between cycles and on disarm |
 | CC1101 | `subEnter()` (init on first use, antenna switch by band) | `subLeave()`: stop 433 MHz receiver, `ccSleep()` (SPWD) |
 | Microphone (PDM, I2S0) | Sound section open | Sound section left |
-| IR receiver, PN532 | IR / NFC section open | section left |
+| IR receiver, PN532 | IR / NFC section open (IR also runs in background for emergency trigger) | section left |
 | LED strip feed | only inside the Bluetooth section (`navActive(&bleSection)`) | `ledsOff()` on leave |
 
 The exception is the **Web section**. It starts the access point (Wi-Fi mode `AP_STA`, channel 6, up to 4

@@ -18,6 +18,7 @@
 #include "core/theme.h"
 #include "core/ui.h"
 #include "core/timeutil.h"
+#include "core/radio_sched.h"
 
 WxState g_wx;
 
@@ -29,17 +30,19 @@ void wxStart() {
   if (s_mine) return;
   s_mine = true;
   wifiRadioOff();
-  bleRadioOn();
+  radioLease(RC_UI, R_BLE | R_SUBGHZ | R_MIC, RP_NORMAL);
+  radioSchedTick(millis());
   s_subOn = subWebUse(SUB_MONITOR, SUB_433);
   s_sndOn = audioWebUse();
 }
 void wxStop() {
   if (!s_mine) return;
   s_mine = false;
+  radioRelease(RC_UI);
+  radioSchedTick(millis());
   if (s_subOn) subWebStop();
   if (s_sndOn) audioWebStop();
   s_subOn = s_sndOn = false;
-  bleRadioOff();
 }
 void wxRadiosTick(uint32_t now) {
   if (s_subOn) subWebTick(now);
@@ -335,9 +338,9 @@ void drawWeather(uint32_t now) {
   uiReadout(x, y, L("clouds", "облака"), v, C_HOT(), 2);           y += 30;
   snprintf(v, sizeof(v), L("%.0f/min", "%.0f/мин"), W.turn);
   uiReadout(x, y, L("wind", "ветер"), v, C_HOT(), 2);             y += 30;
-  if (W.subOk) snprintf(v, sizeof(v), L("%.0f/min", "%.0f/мин"), W.sub); else strcpy(v, L("no radio", "нет радио"));
+  if (W.subOk) snprintf(v, sizeof(v), L("%.0f/min", "%.0f/мин"), W.sub); else strlcpy(v, L("no radio", "нет радио"), sizeof(v));
   uiReadout(x, y, L("rain 433", "дождь 433"), v, W.rain > 0.35f ? C_ALERT() : C_HOT(), 2);   y += 30;
-  if (W.sndOk) snprintf(v, sizeof(v), L("%.0f dBFS", "%.0f дБFS"), W.pk); else strcpy(v, L("mic off", "мик. выкл"));
+  if (W.sndOk) snprintf(v, sizeof(v), L("%.0f dBFS", "%.0f дБFS"), W.pk); else strlcpy(v, L("mic off", "мик. выкл"), sizeof(v));
   uiReadout(x, y, L("thunder", "гром"), v, W.thunder ? C_ALERT() : C_HOT(), 2);
 
   // barometer: arrow up/down by the cloud trend

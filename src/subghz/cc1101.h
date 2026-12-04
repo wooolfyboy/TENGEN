@@ -21,3 +21,4 @@ void    ccSetFreq(float mhz);
 void    ccSetBw(uint8_t mdmcfg4);      // RX bandwidth (F5 ≈ 58 kHz, A5 ≈ 270 kHz)
 int     ccMeasure(float mhz);          // retune, enter RX, measure RSSI
 void    ccSleep();
+bool    ccIsSleeping();

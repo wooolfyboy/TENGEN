@@ -55,15 +55,15 @@
       if (S.pcT !== this.lastT) { this.lastT = S.pcT; if (p.trk) { this.pos = p.trk.pos; this.posT = t; } }
       const top = y0 + u * 3.2, bot = h - m * 0.6 - u * 1.8, hot = this.cpu.v >= 90;
       const area = { x: m, y: top, w: w - 2 * m, h: bot - top };
-      let status = `${p.host || 'PC'} · up ${fmtUp(p.up)}`;
+      let status = T.t('pc.up', { host: p.host || T.tr('PC'), up: fmtUp(p.up) });
       if (this.sub === 0) this.overview(g, area, u, p);
-      else if (this.sub === 1) { status = `${p.c ? p.c.length : 0} cores · ${Math.round(this.cpu.v)}%` + (p.ghz ? ` · ${p.ghz.toFixed(1)} GHz` : ''); this.cores(g, w, h, area, u, dt, t, p); }
-      else if (this.sub === 2) { status = `${(p.city || []).length} programs · top ${p.top || '—'}`; this.city(g, w, h, area, u, dt, t, p); }
-      else { status = p.trk ? (p.trk.app || 'media') + (p.trk.play ? ' · playing' : ' · paused') : 'nothing playing'; this.media(g, area, u, dt, t, p); }
+      else if (this.sub === 1) { status = T.t('pc.cores_status', { n: p.c ? p.c.length : 0, cpu: Math.round(this.cpu.v) }) + (p.ghz ? ` · ${p.ghz.toFixed(1)} GHz` : ''); this.cores(g, w, h, area, u, dt, t, p); }
+      else if (this.sub === 2) { status = T.t('pc.city_status', { n: (p.city || []).length, top: p.top || '—' }); this.city(g, w, h, area, u, dt, t, p); }
+      else { status = p.trk ? (p.trk.app || T.tr('MEDIA')) + (p.trk.play ? T.tr(' · playing') : T.tr(' · paused')) : 'nothing playing'; this.media(g, area, u, dt, t, p); }
       T.header(g, m, y0, w - 2 * m, u, names[this.sub], status, hot);
       T.dots(g, m, y0 + u * 2.75, u, 4, this.sub);
       if (this.sub === 2 && this.selCard) this.selCard();
-      T.footer(g, m, bot + u * 0.2, w - 2 * m, u, ['PC over USB', 'drag: orbit', 'drag: orbit · tap tower: details', 'now playing'][this.sub], (p.age || 0) >= 3 ? `data ${p.age}s old` : 'updates every second');
+      T.footer(g, m, bot + u * 0.2, w - 2 * m, u, ['PC over USB', 'drag: orbit', 'drag: orbit · tap tower: details', 'now playing'][this.sub], (p.age || 0) >= 3 ? T.t('pc.data_age', { s: p.age }) : 'updates every second');
       T.finish(g, w, h);
     },
     // ---- overview: concentric chronograph rings, CPU graph, disk/net/battery ----
@@ -127,7 +127,7 @@
       let y = py + u * 1.6;
       const row = (k, v, bar, alert) => {
         if (y + u * 2.4 > py + ph) return;
-        T.txt(g, k, px + u, y, u * 0.8, T.C.dim);
+        T.txt(g, T.tr(k), px + u, y, u * 0.8, T.C.dim);
         g.font = `${u * 0.95}px ${T.FM}`; T.txt(g, T.fit(g, String(v).toUpperCase(), pw * 0.62), px + pw - u, y, u * 0.95, alert ? T.C.alert : T.C.hot, 'm', 'right');
         if (bar != null) T.segBar(g, px + u, y + u * 0.6, pw - u * 2, u * 0.45, bar, 20, false, alert);
         y += bar != null ? u * 2.6 : u * 1.8;
@@ -139,7 +139,7 @@
       row('NET ↑', rate(p.nu || 0), T.clamp(Math.log10(1 + (p.nu || 0)) / 5));
       if (p.bat >= 0) row('BATTERY', p.bat + '%' + (p.plug ? ' ⚡' : ''), p.bat / 100, p.bat <= 15 && !p.plug);
       row('UPTIME', fmtUp(p.up || 0));
-      if (p.vol >= 0) row('VOLUME', p.mute ? 'mute' : p.vol + '%', p.mute ? 0 : p.vol / 100);
+      if (p.vol >= 0) row('VOLUME', p.mute ? T.tr('mute') : p.vol + '%', p.mute ? 0 : p.vol / 100);
     },
     // ---- cores: towers on the floor ----
     cores(g, w, h, a, u, dt, t, p) {
@@ -263,9 +263,9 @@
         T.brackets(g, bx + 3, by + 3, bw - 6, bh - 6, u * 0.45, ac, 1);
         T.drawSealChar(g, bx + bw - u * 2.25, by + u * 0.6, u * 1.55, hot ? '警' : e.fg ? '動' : '機', ac, hot);
         g.font = `500 ${u * 1.2}px ${T.FC}`; T.txt(g, T.fit(g, e.name, bw - u * 3.4), bx + u, by + u * 1.7, u * 1.2, T.C.hot, 'c');
-        T.txt(g, (e.fg ? 'active window' : 'background').toUpperCase(), bx + u, by + u * 2.8, u * 0.72, e.fg ? T.C.acc : T.C.label);
+        T.txt(g, T.tr(e.fg ? 'active window' : 'background').toUpperCase(), bx + u, by + u * 2.8, u * 0.72, e.fg ? T.C.acc : T.C.label);
         T.bigNum(g, Math.round(e.cpu), bx + u, by + u * 5.7, u * 2.6, hot ? T.C.alert : T.C.hot, '% CPU');
-        T.txt(g, (e.mb >= 1024 ? (e.mb / 1024).toFixed(1) + ' GB' : e.mb + ' MB') + ' RAM', bx + bw - u, by + u * 5.5, u * 0.85, T.C.label, 'm', 'right');
+        T.txt(g, e.mb >= 1024 ? T.t('pc.ram_gb', { v: (e.mb / 1024).toFixed(1) }) : T.t('pc.ram_mb', { v: e.mb }), bx + bw - u, by + u * 5.5, u * 0.85, T.C.label, 'm', 'right');
         T.segBar(g, bx + u, by + u * 6.3, bw - u * 2, u * 0.36, e.cpu / 100, 16, false, hot);
       } : null;
     },
@@ -325,8 +325,8 @@
       // text
       const tx = port ? a.x : cx + R * 1.45, tw = port ? a.w : a.x + a.w - tx;
       let ty = port ? cy + R * 1.35 + u * 2 : a.y + a.h * 0.3;
-      if (!trk) { T.txt(g, 'NOTHING PLAYING', tx, ty + u * 2, u * 2, T.C.label, 't'); T.txt(g, 'START A TRACK ON THE PC', tx, ty + u * 3.5, u * 0.85, T.C.dim); this.controls(g, tx, ty + u * 6, tw, u, t, false); return; }
-      T.txt(g, (trk.app || 'MEDIA').toUpperCase() + (play ? '  ▸ PLAYING' : '  ▮▮ PAUSED'), tx, ty, u * 0.85, play ? T.C.acc : T.C.label);
+      if (!trk) { T.txt(g, T.tr('NOTHING PLAYING'), tx, ty + u * 2, u * 2, T.C.label, 't'); T.txt(g, T.tr('START A TRACK ON THE PC'), tx, ty + u * 3.5, u * 0.85, T.C.dim); this.controls(g, tx, ty + u * 6, tw, u, t, false); return; }
+      T.txt(g, (trk.app || T.tr('MEDIA')).toUpperCase() + T.tr(play ? '  ▸ PLAYING' : '  ▮▮ PAUSED'), tx, ty, u * 0.85, play ? T.C.acc : T.C.label);
       ty += u * 3;
       g.font = `500 ${u * 2.4}px ${T.FC}`; T.txt(g, T.fit(g, trk.t || '—', tw), tx, ty, u * 2.4, T.C.hot, 'c');
       ty += u * 2;
@@ -340,7 +340,7 @@
       T.txt(g, fmtT(trk.dur), tx + tw, ty + u * 1.5, u * 0.85, T.C.dim, 'm', 'right');
       ty += u * 3.4;
       if (p.vol >= 0) {
-        T.txt(g, p.mute ? 'VOLUME · MUTE' : 'VOLUME · ' + p.vol + '%', tx, ty, u * 0.8, p.mute ? T.C.alert : T.C.label);
+        T.txt(g, p.mute ? T.tr('VOLUME · MUTE') : T.t('pc.vol', { v: p.vol }), tx, ty, u * 0.8, p.mute ? T.C.alert : T.C.label);
         T.segBar(g, tx, ty + u * 0.6, Math.min(tw, u * 18), u * 0.5, p.mute ? 0 : p.vol / 100, 20, true);
       }
       this.controls(g, tx, ty + u * 2.6, tw, u, t, play);

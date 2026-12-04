@@ -17,7 +17,7 @@ CFG_DEF = {"al_near": -65, "al_new": 1, "al_trk": 1, "al_newfor": 30, "al_warm":
            "al_warn": 60, "al_alarm": 80, "al_cble": 1, "al_crf": 1, "al_csnd": 1, "al_cprb": 1,
            "al_blink": 1, "al_plate": 1}
 
-KINDS = ["new", "tracker", "ir", "nfc", "sensor", "temp", "battery", "link"]
+KINDS = ["new", "tracker", "intel", "ir", "nfc", "sensor", "temp", "battery", "link"]
 
 PREFS_DEF = {
     "popups": True,                 # popups on/off
@@ -42,8 +42,16 @@ PREFS_DEF = {
     "start_tray": True,             # on autostart go straight to tray
 }
 
-KJ = {"new": "接近警告", "tracker": "追跡警告", "ir": "赤外線", "nfc": "近接", "sensor": "感知",
+KJ = {"new": "接近警告", "tracker": "追跡警告", "intel": "知能警報", "ir": "赤外線", "nfc": "近接", "sensor": "感知",
       "temp": "外気", "battery": "電池", "link": "通信"}
+
+INTEL_TITLES = {
+    "subghz_jamming": "SUB-GHZ JAMMING",
+    "wifi_evil_twin": "WI-FI EVIL TWIN",
+    "room_drift": "NEW ROOM EMITTER",
+    "cotravel_tracker": "CO-TRAVEL TRACKER",
+    "unusual_activity": "UNUSUAL ACTIVITY",
+}
 
 
 def merged_prefs(p):
@@ -113,6 +121,9 @@ class Engine:
         self.nfc = None
         self.nfc_last = None        # (uid, t)
         self.bat = None
+        self.intel = None
+        self.intel_t = None
+        self.intel_seen = set()
         self.link_ok = None
         self.link_t = 0.0
         self.link_pending = None    # (ok, since); link notice only if the state holds 5 s
@@ -128,7 +139,7 @@ class Engine:
 
     # ---------- input ----------
     def feed_raw(self, ev, js):
-        if ev in ("ble", "ir", "nfc", "sens", "wx", "st", "snd"):
+        if ev in ("ble", "ir", "nfc", "sens", "wx", "st", "snd", "intel"):
             try:
                 self.feed(ev, json.loads(js))
             except Exception:
@@ -162,11 +173,35 @@ class Engine:
             return False
         return c["al_trk"] == 2 or self._near(e["r"])
 
+    def _intel_live(self, now):
+        return self.intel is not None and self.intel_t is not None and (now - self.intel_t) <= 15.0
+
+    def _on_intel(self, d, now):
+        self.intel = d
+        self.intel_t = now
+        place = d.get("placeName") or ""
+        for a in d.get("alerts") or []:
+            if not isinstance(a, dict):
+                continue
+            aid = a.get("id")
+            if aid in self.intel_seen:
+                continue
+            self.intel_seen.add(aid)
+            if len(self.intel_seen) > 300:
+                self.intel_seen.clear()
+            key = a.get("kind") or a.get("reasonKey") or "intel"
+            title = INTEL_TITLES.get(key, "INTEL ALERT")
+            detail = a.get("detail") or ""
+            text = ("%s · %s" % (place, detail)).strip(" ·") if (place or detail) else ""
+            sev = "alert" if int(a.get("sev") or 0) >= 1 else "info"
+            self._note("intel", now, title, text, sev=sev)
+
     def _on_ble(self, d, now):
         if self.warm_t is None:
             self.warm_t = now + float(self.cfg["al_warm"])
         seen = set()
         fresh_new = []
+        intel_live = self._intel_live(now)
         for a in d.get("d") or []:
             if not isinstance(a, list) or len(a) < 2:
                 continue
@@ -186,13 +221,13 @@ class Engine:
                 self.devs[did] = e
                 if fresh:
                     self._push_act("ble", now)
-                    if self.is_new(e, now):
+                    if not intel_live and self.is_new(e, now):
                         fresh_new.append(e)
             else:
                 e["r"] = r if e["r"] is None else round(e["r"] * 0.5 + r * 0.5, 1)
                 e.update(type=typ or e["type"], name=name or e["name"], label=label or e["label"], seen=now, alive=True)
-            # tracker nearby: once per 10 min per device
-            if self.is_trk(e) and now > (self.warm_t or 0) and (e["trk_t"] is None or now - e["trk_t"] > 600):
+            # tracker nearby: once per 10 min per device (suppressed when C++ Intel engine is primary truth)
+            if not intel_live and self.is_trk(e) and now > (self.warm_t or 0) and (e["trk_t"] is None or now - e["trk_t"] > 600):
                 e["trk_t"] = now
                 self._note("tracker", now, "TRACKER NEARBY", "%s · %d dBm" % (self._dname(e), e["r"]), sev="alert", dev=did)
         for did, e in list(self.devs.items()):
@@ -361,7 +396,7 @@ class Engine:
         for n in out:
             if not p["popups"] or not p["kinds"].get(n["kind"], True):
                 continue
-            if quiet and not (n["kind"] == "tracker" and p["quiet_trackers"]):
+            if quiet and not (n["kind"] in ("tracker", "intel") and p["quiet_trackers"]):
                 continue
             if len(self.sent) >= int(p["per_min"]) and n["sev"] != "alert":
                 continue
@@ -375,6 +410,20 @@ class Engine:
     def activity(self, now=None):
         now = self.clock() if now is None else now
         c = self.cfg
+        if self._intel_live(now):
+            d = self.intel
+            z = d.get("zScores") or {}
+            v = clamp(float(d.get("activity") or 0.0))
+            state = {"calm": 0, "active": 1, "warn": 2, "alert": 3}.get(d.get("state"), 0)
+            parts = {
+                "ble": clamp(max(0.0, float(z.get("ble") or 0.0)) / 4.0),
+                "rf": clamp(max(0.0, float(z.get("subBursts") or 0.0), float(z.get("subFloor") or 0.0)) / 4.0),
+                "snd": clamp(max(0.0, float(z.get("audio") or 0.0)) / 4.0),
+                "prb": clamp(len(self.act["prb"]) / 3.0),
+            }
+            en = {"ble": True, "rf": True, "snd": True, "prb": True}
+            return {"v": round(v, 3), "state": state, "parts": parts, "en": en,
+                    "warn": c["al_warn"] / 100.0, "alarm": c["al_alarm"] / 100.0, "intel": True}
 
         def cnt(k):
             a = self.act[k]
@@ -402,6 +451,10 @@ class Engine:
                          "k": 1 if self.is_trk(e) else 0, "s": 1 if e["label"] else 0,
                          "nm": (e["label"] or e["name"] or "")[:16]})
         devs.sort(key=lambda x: -x["r"])
+        intel = self.intel if self._intel_live(now) else None
         return {"devs": devs[:60], "n": len(devs), "act": self.activity(now), "temp": self.temp, "ir": self.ir,
                 "nfc": self.nfc, "bat": self.bat, "link": bool(self.link_ok), "near": self.cfg["al_near"],
-                "blink": bool(self.cfg["al_blink"])}
+                "blink": bool(self.cfg["al_blink"]),
+                "place": intel.get("placeName") if intel else None,
+                "placeId": intel.get("placeId") if intel else 0,
+                "intelState": intel.get("state") if intel else None}

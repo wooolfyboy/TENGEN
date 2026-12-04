@@ -56,7 +56,16 @@ const applyLang = l => {
 };
 document.querySelectorAll('.lg button').forEach(b => b.onclick = () => applyLang(b.dataset.l));
 applyLang(LG);
-const FW = "__FIRMWARE_B64__";
+const FW_GZ = "__FIRMWARE_GZ_B64__";
+const WEBUI_GZ = "__WEBUI_GZ_B64__";
+const gunzipB64 = async b64 => {
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const buf = new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  let out = '';
+  for (let i = 0; i < buf.length; i += 32768) out += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+  return out;
+};
 const $ = id => document.getElementById(id);
 const st = (t, cls) => { $('st').textContent = t; $('st').className = cls || ''; $('st').dataset.busy = 1; };
 const log = t => { $('log').textContent += t; };
@@ -78,15 +87,17 @@ $('go').onclick = async () => {
     if (!/ESP32-S3/i.test(chip)) throw new Error(T.wrongchip + ' (' + chip + ')');
     st(T.write);
     // combined image = bootloader (0x0) + partition table (0x8000) + [settings 0x9000..0xE000] + otadata (0xE000) + app (0x10000).
-    // Skip the settings area (NVS), otherwise flashing would wipe the device settings.
-    const full = atob(FW);
+    // Skip the settings area (NVS) and storage partition (0xA10000..0xEF0000), otherwise flashing would wipe settings/archives.
+    const full = await gunzipB64(FW_GZ);
     const parts = [{ data: full.slice(0, 0x9000), address: 0x0 }, { data: full.slice(0xE000), address: 0xE000 }];
-    const sizes = parts.map(x => x.data.length), total = sizes[0] + sizes[1];
+    if (WEBUI_GZ) parts.push({ data: await gunzipB64(WEBUI_GZ), address: 0xEF0000 });
+    const sizes = parts.map(x => x.data.length), total = sizes.reduce((a, b) => a + b, 0);
     await loader.writeFlash({
       fileArray: parts,
       flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: false, compress: true,
       reportProgress: (i, w, t) => {
-        const done = (i > 0 ? sizes[0] : 0) + w / t * sizes[i];
+        let done = w / t * sizes[i];
+        for (let k = 0; k < i; k++) done += sizes[k];
         const p = Math.round(done / total * 100); $('bar').style.width = p + '%'; st(T.write + ' ' + p + '%');
       }
     });

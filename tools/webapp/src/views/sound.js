@@ -66,8 +66,8 @@
       T.bloom(o, this.sub === 1 ? 0.6 : 0.85);
       // HUD on top
       const hz = S.hz >= 1000 ? (S.hz / 1000).toFixed(1) + ' kHz' : S.hz + ' Hz';
-      const word = this.lvS < -55 ? 'quiet' : this.lvS < -40 ? 'normal' : this.lvS < -15 ? 'loud' : 'very loud';
-      T.header(g, m, y0, w - 2 * m, u, NAMES[this.sub], `mic · ${Math.round(this.lvS)} dBFS · ${word}${S.energy > 0.15 ? ' · ' + hz : ''}`, loud);
+      const word = T.tr(this.lvS < -55 ? 'quiet' : this.lvS < -40 ? 'normal' : this.lvS < -15 ? 'loud' : 'very loud');
+      T.header(g, m, y0, w - 2 * m, u, NAMES[this.sub], T.t('snd.hdr_status', { lv: Math.round(this.lvS), word }) + (S.energy > 0.15 ? ' · ' + hz : ''), loud);
       T.dots(g, m, y0 + u * 2.75, u, 5, this.sub);
       this.meter(g, mx, top + u * 0.4, u * 1.2, bot - top - u * 0.8, u);
       T.footer(g, m, bot + u * 0.2, w - 2 * m, u, ['32 bands · 25 fps', 'drag: tilt', 'bass: burst', 'phosphor trace', 'phase figure'][this.sub], 'live');

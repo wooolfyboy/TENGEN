@@ -5,7 +5,30 @@
 //  UUIDs, manufacturer data). Never connects, never writes.
 // ============================================================
 #pragma once
+#ifdef ARDUINO
 #include <Arduino.h>
+#else
+#include <stdint.h>
+#include <stddef.h>
+#ifndef strlcpy
+inline size_t strlcpy(char* dst, const char* src, size_t size) {
+  size_t len = 0;
+  while (src && src[len]) len++;
+  if (size > 0) {
+    size_t copy = len >= size ? size - 1 : len;
+    for (size_t i = 0; i < copy; i++) dst[i] = src[i];
+    dst[copy] = 0;
+  }
+  return len;
+}
+#endif
+#ifndef constrain
+template <typename T, typename A, typename B>
+inline T constrain(T x, A lo, B hi) {
+  return x < (T)lo ? (T)lo : (x > (T)hi ? (T)hi : x);
+}
+#endif
+#endif
 #include <string.h>
 #include <ctype.h>
 
@@ -465,4 +488,82 @@ inline uint32_t advSignature(const AdvInfo& a) {
   if (a.hasApp) h = fnv(h, a.appearance);
   for (uint8_t i = 0; i < a.nameLen; i++) h = fnv(h, (uint8_t)a.name[i]);
   return h ? h : 1;
+}
+
+// ---------- Behavioral BLE Identity (RPA-resilient clustering) ----------
+struct BleBehavSig {
+  uint32_t hash;
+  uint8_t  entropyBits;
+};
+
+inline uint8_t bleIntervalBucket(uint16_t advIntervalMs) {
+  if (advIntervalMs == 0) return 0;
+  if (advIntervalMs < 60) return 1;
+  if (advIntervalMs < 160) return 2;
+  if (advIntervalMs < 400) return 3;
+  if (advIntervalMs < 1200) return 4;
+  return 5;
+}
+
+inline BleBehavSig bleBehavioralSig(const AdvInfo& a, uint16_t advIntervalMs = 0) {
+  uint32_t base = advSignature(a);
+  if (!base && !a.hasTx && !a.fastPairId) return { 0, 0 };
+
+  uint32_t h = base ? base : 2166136261u;
+  uint8_t ent = 0;
+
+  // Advertising interval bucket + TX power byte
+  uint8_t ib = bleIntervalBucket(advIntervalMs);
+  if (ib) { h = fnv(h, 0xA1u); h = fnv(h, ib); ent += 3; }
+  if (a.hasTx) { h = fnv(h, 0xA2u); h = fnv(h, (uint8_t)a.txPwr); ent += 4; }
+
+  // Google Fast Pair 24-bit model ID
+  if (a.fastPairId) {
+    h = fnv(h, 0xF2u);
+    h = fnv(h, (uint8_t)(a.fastPairId >> 16));
+    h = fnv(h, (uint8_t)(a.fastPairId >> 8));
+    h = fnv(h, (uint8_t)a.fastPairId);
+    ent += 24;
+  }
+
+  // Manufacturer structural mask (Apple Continuity / Microsoft SwiftPair / generic)
+  if (a.hasMfr) {
+    ent += 8;
+    if (a.cid == 0x004C && a.mfrLen >= 2) {
+      uint8_t msgType = a.mfr[0];
+      h = fnv(h, 0x4Cu);
+      h = fnv(h, msgType);
+      h = fnv(h, a.mfrLen);
+      ent += 6;
+      if (msgType == 0x07 && a.mfrLen >= 6) {
+        // AirPods / Beats model ID (stable across rotations, excludes dynamic battery/lid bits)
+        h = fnv(h, a.mfr[3]);
+        h = fnv(h, a.mfr[4]);
+        ent += 14;
+      } else if (msgType == 0x02 && a.mfrLen >= 22) {
+        // iBeacon UUID + major/minor (bytes 2..21)
+        for (uint8_t i = 2; i < 22; i++) h = fnv(h, a.mfr[i]);
+        ent += 24;
+      } else if (msgType == 0x10 && a.mfrLen >= 3) {
+        // Nearby Info capability/status mask (upper nibble stable model capability)
+        h = fnv(h, a.mfr[2] & 0xF0u);
+        ent += 4;
+      } else if (msgType == 0x12 && a.mfrLen >= 3) {
+        // Find My broadcaster role bits
+        h = fnv(h, a.mfr[2] & 0x30u);
+        ent += 4;
+      }
+    } else if (a.cid == 0x0006 && a.mfrLen >= 1) {
+      h = fnv(h, 0x06u);
+      h = fnv(h, a.mfr[0]);
+      ent += 6;
+    }
+  }
+
+  if (a.nUuid > 0) ent += (uint8_t)(a.nUuid * 8);
+  if (a.hasApp)    ent += 8;
+  if (a.nameLen > 0) ent += (uint8_t)(a.nameLen >= 4 ? 20 : a.nameLen * 5);
+
+  if (ent > 64) ent = 64;
+  return { h ? h : 1, ent };
 }

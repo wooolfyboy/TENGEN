@@ -75,7 +75,7 @@ body.kurenai .tt{font-family:Oswald,'Arial Narrow',sans-serif;font-weight:500;fo
 var MAX=3,DUR=4500,S=document.getElementById('stack');
 function api(){return window.pywebview&&window.pywebview.api}
 function report(){clearTimeout(window.__rt);window.__rt=setTimeout(function(){var a=api();var h=S.children.length?S.getBoundingClientRect().height+4:0;if(a&&a.popup_size)a.popup_size(Math.ceil(h))},10)}
-var SEAL={new:'接近',tracker:'追跡',ir:'赤外',nfc:'近接',sensor:'感知',temp:'外気',battery:'電池',link:'通信'};
+var SEAL={new:'接近',tracker:'追跡',ir:'赤外',nfc:'近接',sensor:'感知',temp:'外気',battery:'電池',link:'通信',intel:'情報',macro:'連動'};
 window.P={
  style:function(s){document.body.className=s||'denko'},
  dur:function(s){DUR=Math.max(1500,s*1000)},
@@ -114,6 +114,9 @@ body.kurenai #w::after{background:linear-gradient(45deg,var(--hot) 50%,transpare
 #tt{display:inline-flex;align-items:center;justify-content:center;padding:1px 4px;background:var(--acc);color:#06080c;font-size:11px;letter-spacing:1px;clip-path:polygon(0 0,calc(100% - 3px) 0,100% 3px,100% 100%,3px 100%,0 calc(100% - 3px))}
 body.kurenai #tt{color:#f4f1ea;clip-path:none}
 #hd .sp{flex:1}
+#wp,#wf{font-size:9.5px;letter-spacing:1px;padding:1px 5px;border:1px solid var(--line);color:var(--lbl);text-transform:uppercase;display:none}
+#wp.on,#wf.on{display:inline-block}
+#wf{border-color:var(--acc);color:var(--acc)}
 #bat{font-size:10.5px;color:var(--lbl);letter-spacing:1px}
 #lk{width:7px;height:7px;transform:rotate(45deg);background:var(--alert);transition:background .2s,box-shadow .2s}
 #rdWrap{position:relative;width:100%;height:100%;min-height:96px;display:flex;align-items:center;justify-content:center}
@@ -141,7 +144,7 @@ body.kurenai .tp{font-family:Oswald,'Arial Narrow',sans-serif;font-weight:500;fo
 .ln{font-size:10.5px;color:var(--lbl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.3px}
 .ln.fresh{color:var(--hot)}
 </style></head><body class="denko"><div id="w">
-<div id="hd"><span class="jp" id="tt">天眼</span><span>TENGEN</span><span class="sp"></span><span id="bat" class="mono"></span><i id="lk"></i></div>
+<div id="hd"><span class="jp" id="tt">天眼</span><span>TENGEN</span><span id="wp" class="mono"></span><span id="wf" class="mono"></span><span class="sp"></span><span id="bat" class="mono"></span><i id="lk"></i></div>
 <div id="rdWrap"><canvas id="rd"></canvas></div>
 <div id="rt">
  <div class="lv"><b class="jp" id="st">平穏</b><span class="mono" id="pc">0%</span></div>
@@ -193,6 +196,9 @@ window.W={
   irEl.className='ln mono'+(d.ir&&Date.now()/1000-d.ir.t<8?' fresh':'');
   nfEl.className='ln mono'+(d.nfc&&Date.now()/1000-d.nfc.t<8?' fresh':'');
   document.getElementById('bat').textContent=d.bat!=null?BATW[LANG]+d.bat+'%':'';
+  var wp=document.getElementById('wp'),wf=document.getElementById('wf');
+  if(d.place&&d.place!=='Unknown'){wp.textContent=d.place;wp.className='mono on'}else{wp.className='mono'}
+  wf.textContent=LANG==='ru'?'ТИХО':'FOCUS';wf.className='mono'+(d.focus?' on':'');
   var lk=document.getElementById('lk'),okC=COL[STYLE].ok;
   lk.style.background=d.link?okC:'var(--alert)';
   lk.style.boxShadow=d.link?'0 0 6px '+okC:'none';

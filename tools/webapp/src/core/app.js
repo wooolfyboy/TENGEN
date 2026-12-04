@@ -1,5 +1,5 @@
 // ---- app: tabs, subtabs, frame loop, fullscreen ----
-const App = T.app = { cur: null };
+export const App = window.App = T.app = { cur: null };
 const nav = document.getElementById('nav'), subs = document.getElementById('subs'), main = document.getElementById('main');
 const elBat = document.getElementById('bat'), elRadios = document.getElementById('radios'), elClock = document.getElementById('clock'), elFps = document.getElementById('fps'), elUpd = document.getElementById('upd'), elSet = document.getElementById('setBtn');
 const elZenSt = document.getElementById('zenState'), elZenKj = document.getElementById('zenKj'), elZenMeter = document.getElementById('zenMeter');

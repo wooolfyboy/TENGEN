@@ -360,8 +360,8 @@ static void galInfo(int i, SubItem& it) {
   const char* const names[G_NUM] = { L("Tesseract", "Тессеракт"), L("Torus", "Тор"), L("Life", "Жизнь"), L("Pendulum", "Маятник"), L("Sky", "Небо"), L("Globe", "Глобус"), L("Weather", "Погода") };
   const char* const descs[G_NUM] = { L("4D hypercube", "4D-гиперкуб"), L("donut of points", "тор из точек"), L("game of life", "игра «Жизнь»"), L("double pendulum chaos", "двойной маятник"), L("stars over you now", "звёзды сейчас"), L("ISS and satellites", "МКС и спутники"), L("radio weather", "радиопогода") };
   it.name = names[i]; it.desc = descs[i]; it.value[0] = 0;
-  if (i == G_TESS)       strcpy(it.value, "4D");
-  else if (i == G_TORUS) strcpy(it.value, "3D");
+  if (i == G_TESS)       strlcpy(it.value, "4D", sizeof(it.value));
+  else if (i == G_TORUS) strlcpy(it.value, "3D", sizeof(it.value));
   else if (s_lfGen && i == G_LIFE) snprintf(it.value, sizeof(it.value), L("gen %lu", "пок. %lu"), (unsigned long)s_lfGen);
   else if (i == G_SKY)   snprintf(it.value, sizeof(it.value), "%s", LT(curCity().name));
   else if (i == G_GLOBE) snprintf(it.value, sizeof(it.value), L("%d sats", "%d спутн."), g_nSats);

@@ -1,0 +1,20 @@
+{
+  "type": "ir",
+  "name": "CUSTOM-AV",
+  "brand": "Example AV",
+  "mod": "pdm",
+  "hdr_mark_us": 9000,
+  "hdr_space_us": 4500,
+  "rep_space_us": 2250,
+  "mark_us": 560,
+  "zero_us": 560,
+  "one_us": 1690,
+  "bits": 32,
+  "lsb": true,
+  "addr_bit": 0,
+  "addr_len": 8,
+  "inv_addr_bit": 8,
+  "cmd_bit": 16,
+  "cmd_len": 8,
+  "inv_cmd_bit": 24
+}

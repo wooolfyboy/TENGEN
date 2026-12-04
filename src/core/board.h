@@ -11,7 +11,8 @@
 #define PIN_TFT_CS   41
 #define PIN_SD_CS    13
 #define PIN_LORA_CS  12     // CC1101
-#define PIN_NRF_CS   44
+#define PIN_NRF_CS   44     // nRF24L01+ CSN on T-Embed CC1101 Plus FPC (native USB-CDC leaves GPIO43/44 free)
+#define PIN_NRF_CE   43     // nRF24L01+ CE (strictly RX-only; held LOW outside RX dwell)
 #define PIN_ENC_KEY  0      // wheel press
 #define PIN_ENC_A    4      // wheel phase A
 #define PIN_ENC_B    5      // wheel phase B

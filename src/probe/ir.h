@@ -49,6 +49,10 @@ bool irFeed(const uint16_t* d, int n, uint32_t now);
 bool irDecode(const uint16_t* d, int n, IrCode& out);
 const char* irBrand(const IrCode& c);
 
+// optional declarative profile hook (registered by decodersBegin)
+typedef bool (*IrDeclHook)(const uint16_t* d, int n, IrCode& out);
+void irSetDeclHook(IrDeclHook fn);
+
 void irBegin();                       // start background IR receiver at boot (for emergency IR trigger)
 bool irStart();                       // enter IR inspect mode (section open or tablet watching)
 void irStop();                        // leave IR inspect mode (keeps background receiver running)

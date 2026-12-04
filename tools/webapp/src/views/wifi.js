@@ -101,7 +101,7 @@ void main(){
 })();
 
 T.views.push({
-  id: 'wifi', title: 'Wi-Fi', want: 'wifi', subs: ['Channels', 'Networks'], sub: 0,
+  id: 'wifi', title: 'Wi-Fi', want: 'wifi', subs: ['Channels', 'Networks', 'Diagnostics'], sub: 0,
   mount(main) {
     this.root = T.el('div', 'view');
     const st = T.el('div', 'stage'); this.root.appendChild(st);
@@ -113,16 +113,36 @@ T.views.push({
     this.z = {};
     this.order = []; this.orderT = 0;
     this.sel = null; this.t = 0;
+    if (T.wifiDiag) {
+      T.wifiDiag.mount(this.root);
+      if (this.sub === 2) T.wifiDiag.show(true, this.sel);
+    }
   },
-  unmount() { this.cv.dispose(); this.root.remove(); },
-  onSub(i) { this.sub = i; },
+  unmount() { if (T.wifiDiag) T.wifiDiag.unmount(); this.cv.dispose(); this.root.remove(); },
+  onSub(i) {
+    this.sub = i;
+    if (T.wifiDiag) T.wifiDiag.show(i === 2, this.sel);
+  },
+  onLang() {
+    if (T.wifiDiag && this.sub === 2) { T.wifiDiag.applyLabels(); T.wifiDiag.render(true); }
+  },
   tap(x, y) {
     const h = T.hits.at(x, y);
     if (!h) { this.sel = null; return; }
     if (h.k === 'net') this.sel = this.sel === h.id ? null : h.id;
     else if (h.k === 'close') this.sel = null;
+    else if (h.k === 'diag') {
+      this.sel = h.id || this.sel;
+      this.sub = 2;
+      if (T.wifiDiag) T.wifiDiag.show(true, this.sel);
+      if (T.app) T.app.renderSubs();
+    }
   },
   frame(dt, t) {
+    if (this.sub === 2) {
+      if (T.wifiDiag) T.wifiDiag.tick();
+      return;
+    }
     this.t += dt;
     const { g, w, h } = this.cv;
     T.hits.clear();
@@ -192,7 +212,7 @@ T.views.push({
       g.strokeStyle = gr; g.lineWidth = 1.8; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
       T.diamond(g, p0[0], p0[1], u * 0.62, T.C.acc, true);
       T.drawSealChar(g, p0[0] - u * 0.65, p0[1] + u * 0.65, u * 1.3, '光', T.C.acc, false);
-      T.txt(g, 'BEST CH ' + best, p0[0] + u * 0.85, p0[1] + u * 0.32, u * 0.74, T.C.hot, 't');
+      T.txt(g, T.t('wifi.best_ch', { ch: best }), p0[0] + u * 0.85, p0[1] + u * 0.32, u * 0.74, T.C.hot, 't');
     }
 
     // Volumetric scan curtain
@@ -280,17 +300,17 @@ T.views.push({
       g.fillStyle = `rgba(${T.RGB.bg},.76)`;
       g.fillRect(p[0] + u * 0.78, fy - u * 0.68, Math.max(lw, u * 7.2) + u * 0.55, u * 2.15);
       T.txt(g, lbl, p[0] + u * 0.98, fy + u * 0.25, u * 0.82, cCol, 'c');
-      T.txt(g, `CH ${f.n.c}${f.n.w === 40 ? ' · 40M' : ''} · ${Math.round(f.n.rs)} DBM`, p[0] + u * 0.98, fy + u * 1.22, u * 0.64, open ? T.C.alert : T.C.label);
+      T.txt(g, `${T.tr('CH')} ${f.n.c}${f.n.w === 40 ? ' · 40M' : ''} · ${Math.round(f.n.rs)} ${T.tr('DBM')}`, p[0] + u * 0.98, fy + u * 1.22, u * 0.64, open ? T.C.alert : T.C.label);
     }
 
     // Header + Chamfered Channel Load Spectrum Panel
     const age = S.wifiT ? (performance.now() - S.wifiT) / 1000 : 0;
-    T.header(g, m, y0, w - 2 * m, u, 'Channels', `${nets.length} networks · best ch ${best} · scan ${T.ago(age)} ago`);
+    T.header(g, m, y0, w - 2 * m, u, 'Channels', T.t('wifi.ch_status', { n: nets.length, ch: best, ago: T.ago(age) }));
 
     const pw = Math.min(u * 18.2, w * 0.34), ph = u * 6.5, px = w - m - pw, py = y0 + u * 3.2;
     WF.cutPlate(g, px, py, pw, ph, u * 0.8, `rgba(${T.RGB.panel},.34)`, `rgba(${T.RGB.acc},.42)`, 1.2);
     g.fillStyle = T.C.acc; g.fillRect(px + u * 0.8, py, pw * 0.34, 2);
-    T.txt(g, '// CHANNEL LOAD', px + u * 0.8, py + u * 1.25, u * 0.72, T.C.acc, 't');
+    T.txt(g, T.tr('// CHANNEL LOAD'), px + u * 0.8, py + u * 1.25, u * 0.72, T.C.acc, 't');
     T.drawSealChar(g, px + pw - u * 1.9, py + u * 0.35, u * 1.35, '波', T.C.acc, false);
 
     const load = new Array(14).fill(0);
@@ -330,8 +350,8 @@ T.views.push({
     T.drawSealChar(g, bx + bw - u * 2.25, by + u * 0.55, u * 1.55, open ? '警' : '網', ac, open);
     g.font = `600 ${u * 1.15}px ${T.FC}`;
     T.txt(g, T.fit(g, WF.ssid(n), bw - u * 3.4), bx + u, by + u * 1.7, u * 1.15, T.C.hot, 'c');
-    T.txt(g, `${(n.v || 'unknown vendor')} · ${n.e}${n.w === 40 ? ' · 40MHZ' : ''}`.toUpperCase(), bx + u, by + u * 2.8, u * 0.7, open ? T.C.alert : T.C.label);
-    T.bigNum(g, Math.round(n.rs), bx + u, by + u * 5.8, u * 2.75, col, 'DBM');
+    T.txt(g, `${(n.v ? n.v : T.tr('unknown vendor'))} · ${n.e}${n.w === 40 ? ' · 40MHZ' : ''}`.toUpperCase(), bx + u, by + u * 2.8, u * 0.7, open ? T.C.alert : T.C.label);
+    T.bigNum(g, Math.round(n.rs), bx + u, by + u * 5.8, u * 2.75, col, T.tr('DBM'));
     T.spark(g, bx + u * 7.3, by + u * 3.65, bw - u * 8.3, u * 2.2, n.hist.slice(-30), -100, -35, ac);
     T.segBar(g, bx + u, by + u * 6.75, bw - u * 2, u * 0.4, WF.sig(n.rs), 16, false, open);
     T.hits.rect(bx, by, bw, bh, { k: 'close' });
@@ -354,7 +374,7 @@ T.views.push({
       }
     }
     const best = WF.bestCh(nets), open = nets.filter(WF.open).length;
-    T.header(g, m, y0, w - 2 * m, u, 'Networks', `${nets.length} networks${open ? ' · ' + open + ' open' : ''} · best ch ${best}`, false);
+    T.header(g, m, y0, w - 2 * m, u, 'Networks', open ? T.t('wifi.net_status_open', { n: nets.length, o: open, ch: best }) : T.t('wifi.net_status', { n: nets.length, ch: best }), false);
     const top = y0 + u * 3.2, bot = h - u * 2.8, portrait = h > w * 1.05;
     const sel = this.sel && S.aps.get(this.sel);
     let tx = m, tw = w - 2 * m, th = bot - top, cx, cy, cw, ch;
@@ -374,11 +394,11 @@ T.views.push({
     const cols = { g: x + pad, n: x + pad + rowH * 1.0, ch: x + w * (wide ? 0.42 : 0.5), enc: x + w * (wide ? 0.49 : 0.6), bar: x + w * (wide ? 0.58 : 0.7), sp: x + w * 0.72, db: x + w - pad };
     const barW = wide ? w * 0.12 : w * 0.17;
     let cy = y + pad;
-    T.txt(g, 'NETWORK', cols.n, cy + u * 0.78, u * 0.68, T.C.dim);
-    T.txt(g, 'CH', cols.ch, cy + u * 0.78, u * 0.68, T.C.dim);
-    T.txt(g, 'SEC', cols.enc, cy + u * 0.78, u * 0.68, T.C.dim);
-    if (wide) T.txt(g, 'HISTORY', cols.sp, cy + u * 0.78, u * 0.68, T.C.dim);
-    T.txt(g, 'DBM', cols.db, cy + u * 0.78, u * 0.68, T.C.dim, 'm', 'right');
+    T.txt(g, T.tr('NETWORK'), cols.n, cy + u * 0.78, u * 0.68, T.C.dim);
+    T.txt(g, T.tr('CH'), cols.ch, cy + u * 0.78, u * 0.68, T.C.dim);
+    T.txt(g, T.tr('SEC'), cols.enc, cy + u * 0.78, u * 0.68, T.C.dim);
+    if (wide) T.txt(g, T.tr('HISTORY'), cols.sp, cy + u * 0.78, u * 0.68, T.C.dim);
+    T.txt(g, T.tr('DBM'), cols.db, cy + u * 0.78, u * 0.68, T.C.dim, 'm', 'right');
     g.fillStyle = `rgba(${T.RGB.acc},.25)`; g.fillRect(x + pad, cy + u * 1.08, w - 2 * pad, 1);
     cy += u * 1.4;
     let idx = 0;
@@ -422,25 +442,27 @@ T.views.push({
     WF.cutPlate(g, x, y, w, h, u * 0.95, `rgba(${T.RGB.bg},.88)`, ac, 1.25);
     g.fillStyle = ac; g.fillRect(x + u * 0.95, y, w * 0.34, 2);
     let cy = y + p;
-    T.txt(g, '// NETWORK DOSSIER', x + p, cy + u * 0.9, u * 1.0, ac, 't');
-    T.txt(g, '‹ ALL', x + w - p, cy + u * 0.9, u * 0.88, T.C.label, 'm', 'right');
+    T.txt(g, T.tr('// NETWORK DOSSIER'), x + p, cy + u * 0.9, u * 1.0, ac, 't');
+    T.txt(g, T.tr('DIAGNOSE') + ' ›', x + w - p - u * 4.4, cy + u * 0.9, u * 0.82, T.C.acc, 'm', 'right');
+    T.hits.rect(x + w - p - u * 11.4, cy - u * 0.3, u * 7.2, u * 1.8, { k: 'diag', id: n.b || n.k });
+    T.txt(g, T.tr('‹ ALL'), x + w - p, cy + u * 0.9, u * 0.88, T.C.label, 'm', 'right');
     T.hits.rect(x + w - p - u * 4, cy - u * 0.3, u * 4.6, u * 1.8, { k: 'close' });
     cy += u * 2.3;
 
     T.drawSealChar(g, x + w - p - u * 2.0, cy, u * 1.9, open ? '警' : '網', ac, open);
     g.font = `600 ${u * 1.65}px ${T.FC}`;
     T.txt(g, T.fit(g, WF.ssid(n), w - 2 * p - u * 2.5), x + p, cy + u * 1.25, u * 1.65, n.s ? T.C.hot : T.C.dim, 'c'); cy += u * 2.0;
-    T.txt(g, `${n.v || 'unknown vendor'} · ${n.e}${open ? ' · NO PASSWORD' : ''}`.toUpperCase(), x + p, cy + u * 0.6, u * 0.8, open ? T.C.alert : T.C.label); cy += u * 1.35;
+    T.txt(g, `${n.v || T.tr('unknown vendor')} · ${n.e}${open ? ' · ' + T.tr('NO PASSWORD') : ''}`.toUpperCase(), x + p, cy + u * 0.6, u * 0.8, open ? T.C.alert : T.C.label); cy += u * 1.35;
 
     const big = Math.min(u * 4.4, h * 0.16);
-    T.bigNum(g, Math.round(n.rs), x + p, cy + big * 0.8, big, col, 'DBM');
+    T.bigNum(g, Math.round(n.rs), x + p, cy + big * 0.8, big, col, T.tr('DBM'));
     const d = WF.dist(n.rs);
-    T.txt(g, '≈ ' + (d < 10 ? d.toFixed(1) : Math.round(d)) + ' M', x + w - p, cy + big * 0.75, u * 1.25, T.C.hot, 't', 'right');
+    T.txt(g, T.t('ble.dist_m', { d: d < 10 ? d.toFixed(1) : Math.round(d) }), x + w - p, cy + big * 0.75, u * 1.25, T.C.hot, 't', 'right');
     cy += big + u * 0.55;
     T.segBar(g, x + p, cy, w - 2 * p, u * 0.5, s, 20, true, open); cy += u * 1.5;
 
-    T.txt(g, '// SIGNAL · LAST SCANS', x + p, cy + u * 0.7, u * 0.68, T.C.dim); cy += u * 1.05;
-    const kv = [['CHANNEL', n.c + (n.c === WF.bestCh(WF.list()) ? '  (best)' : '')], ['BSSID', n.b], ['SECURITY', n.e]];
+    T.txt(g, T.tr('// SIGNAL · LAST SCANS'), x + p, cy + u * 0.7, u * 0.68, T.C.dim); cy += u * 1.05;
+    const kv = [['CHANNEL', n.c + (n.c === WF.bestCh(WF.list()) ? `  (${T.tr('best')})` : '')], ['BSSID', n.b], ['SECURITY', n.e]];
     if (n.g || n.w) {
       const gn = n.g === 6 ? 'Wi-Fi 6' : n.g === 4 ? 'Wi-Fi 4' : n.g === 3 ? '11g' : '11b';
       kv.push(['STANDARD', gn + ' · ' + (n.w === 40 ? '40 MHz' : '20 MHz')]);
@@ -456,7 +478,7 @@ T.views.push({
     for (const [k, v] of kv) {
       if (cy + u * 1.38 > y + h - p * 0.5) break;
       g.fillStyle = `rgba(${T.RGB.line},.42)`; g.fillRect(x + p, cy + u * 1.15, w - 2 * p, 1);
-      T.txt(g, k, x + p, cy + u * 0.88, u * 0.78, T.C.dim);
+      T.txt(g, T.tr(k), x + p, cy + u * 0.88, u * 0.78, T.C.dim);
       T.txt(g, String(v), x + w - p, cy + u * 0.88, u * 0.78, T.C.hot, 'm', 'right');
       cy += u * 1.42;
     }

@@ -1,0 +1,11 @@
+# TENGEN 16 MB Flash Partition Table (ESP32-S3)
+# nvs (0x9000) and otadata (0xe000) offsets preserved so existing settings survive flashing.
+# webui is placed as the last spiffs-subtype partition so `pio run -t buildfs` targets it.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x500000,
+app1,     app,  ota_1,   0x510000, 0x500000,
+storage,  data, spiffs,  0xa10000, 0x4e0000,
+webui,    data, spiffs,  0xef0000, 0x100000,
+coredump, data, coredump,0xff0000, 0x10000,

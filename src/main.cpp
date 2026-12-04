@@ -19,6 +19,8 @@
 #include "core/boot.h"
 #include "pc/pc.h"
 #include "web/web.h"
+#include "web/webui_fs.h"
+#include "wifi/repeater.h"
 #include "gallery/sat.h"
 #include <driver/gpio.h>
 #include <esp_ota_ops.h>
@@ -26,7 +28,11 @@
 #include "audio/audio.h"
 #include "probe/ir.h"
 #include "core/perf.h"
+#include "core/storage.h"
+#include "core/decoders.h"
 #include "core/blackbox.h"
+#include "core/radio_sched.h"
+#include "intel/intel.h"
 
 
 // Earliest hook before setup(): backlight off so uninitialised screen garbage is not visible.
@@ -63,8 +69,9 @@ void setup() {
   pinMode(PIN_SD_CS,   OUTPUT);  digitalWrite(PIN_SD_CS,   HIGH);
   pinMode(PIN_LORA_CS, OUTPUT);  digitalWrite(PIN_LORA_CS, HIGH);
   pinMode(PIN_NRF_CS,  OUTPUT);  digitalWrite(PIN_NRF_CS,  HIGH);
+  pinMode(PIN_NRF_CE,  OUTPUT);  digitalWrite(PIN_NRF_CE,  LOW);
 
-  Serial.setRxBufferSize(2048);
+  Serial.setRxBufferSize(4096);
   Serial.setTxBufferSize(8192);    // PC app stream (link/serout), non-blocking
   Serial.begin(115200);  // USB: the laptop program writes here (PC section)
   inputBegin();
@@ -74,10 +81,16 @@ void setup() {
   batBegin();
   bootScreen();          // boot animation
   bleBegin();
+  radioSchedBegin();
+  repeaterBegin();       // saved Wi-Fi Repeater / NAT Router settings (NVS)
   audioBegin();          // speaker: UI sounds
   irBegin();             // background IR receiver (emergency shutdown trigger)
   satBegin();            // saved satellite orbits (Gallery > Globe)
-  bbBegin();             // Black Box (PSRAM ring + LittleFS archive)
+  storageBegin();        // microSD (shared SPI) + LittleFS fallback
+  decodersBegin();       // declarative OOK / IR / BLE profiles from /decoders/
+  webuiFsBegin();        // LittleFS "webui" partition (modular WebApp + USB tablet bundle)
+  bbBegin();             // Black Box (PSRAM ring + microSD/LittleFS archive)
+  intelBegin();          // Contextual Intelligence Engine (PSRAM + LittleFS)
   navBegin();
   navDraw(millis());
   crumbWatchdogStart();                // from here a hang > 15 s = reboot with the step logged
@@ -90,13 +103,16 @@ void loop() {
   crumb("input");   inputPoll();
   uint32_t now = millis();
   irPollBg(now);         // background IR listener (Evil Mode trigger)
+  crumb("radio");      radioSchedTick(now);              // deterministic time-division radio arbitration
   crumb("ble sample"); bleSample(now);
   ledsTick();
   batTick(now);
   crumb("pc poll"); pcPoll(now);                        // lines from the laptop over USB (PC)
   crumb("usb out"); webLinkPump();                     // to USB: web page and PC app stream
   crumb("nav tick"); navTick(now);                       // work of the open section (scans, sweeps)
+  crumb("repeater"); repeaterBgTick(now);                // Wi-Fi Repeater NAT/reconnect state machine
   crumb("blackbox"); bbTick(now);                        // Black Box auto-log + Watch mode
+  crumb("intel");    intelTick(now);                     // Contextual intelligence & baselines
 
   powerIdleTick(now);
   confirmFirmware(now);

@@ -70,6 +70,9 @@ struct Dev {
   uint8_t  pps10;    // packets/sec * 10 (e.g. 35 = 3.5 pkt/s)
   char     model[22];// decoded model (AirPods Pro 2, WH-1000XM5, etc.)
   char     state[24];// decoded live state (Screen on, Case open, Separated!, etc.)
+  uint32_t behavHash; // RPA-resilient behavioral signature hash
+  uint8_t  behavEntropy;
+  uint16_t advIntMs; // EWMA advertising interval (ms)
 };
 // Ent = physical device (aggregate over its addresses)
 struct Ent {

@@ -428,11 +428,21 @@ static bool decRemote(const OokTrain& T, OokMsg& m) {
   return false;
 }
 
+static OokDeclHook s_declHook = nullptr;
+
+void ookSetDeclHook(OokDeclHook fn) {
+  s_declHook = fn;
+}
+
 int ookDecode(const OokTrain& T, OokMsg* out, int maxOut) {
   Out o = { out, 0, maxOut };
   if (T.n < 8) return 0;
   for (const Proto& P : PROTOS) {
     if (P.pwm) slicePWM(T, P, o); else slicePPM(T, P, o);
+  }
+  if (o.n == 0 && s_declHook) {
+    int dn = s_declHook(T, out, maxOut);
+    if (dn > 0) return dn;
   }
   // Rubicson and Nexus share one format; if Rubicson CRC matched, Nexus already skipped this packet
   if (o.n == 0) { OokMsg m; if (decRemote(T, m)) emit(m, o); }

@@ -133,7 +133,7 @@ void bootFrame(uint32_t t) {
     int k = min(SUBN, (int)((t - 1700) / 14));
     while (k > 0 && k < SUBN && ((uint8_t)SUB[k] & 0xC0) == 0x80) k--;   // don't split a UTF-8 character
     char buf[64]; memcpy(buf, SUB, k); buf[k] = 0;
-    if (((t / 120) & 1) && k < SUBN) strcat(buf, "_");
+    if (((t / 120) & 1) && k < SUBN) strlcat(buf, "_", sizeof(buf));
     spr.setTextDatum(TC_DATUM);
     spr.setTextColor(UI_LABEL());
     txt(buf, titleCx, cy + 20, 1);

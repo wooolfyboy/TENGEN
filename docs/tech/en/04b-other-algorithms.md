@@ -7,7 +7,8 @@ This section covers everything that is neither a radio scanner nor a protocol: h
 | Sound (mic, speaker, laptop audio) | `src/audio/audio.cpp`, `audio_model.h`, `audio_screens.cpp`, `tools/pc_monitor/pc_monitor.py` |
 | Sky, Globe, satellites | `src/gallery/astro.cpp`, `sat.cpp`, `gallery_sky.cpp`, `astrodata.h`, `tools/gen_astro.py` |
 | Radio weather | `src/gallery/weather.cpp`, `weather.h` |
-| Alerts | `src/core/settings.cpp`, `tools/webapp/src/core/store.js`, `tools/webapp/src/views/hq.js`, `tools/desktop/events.py` |
+| Black Box & Watch ("Дозор") | `src/core/blackbox.cpp`, `blackbox.h`, `tools/webapp/src/views/hq_bb.js` |
+| Alerts & Emergency IR shutdown | `src/core/settings.cpp`, `power.cpp`, `probe/ir.cpp`, `tools/webapp/src/core/store.js`, `tools/desktop/events.py` |
 | Drawing, themes, fonts | `src/core/display.cpp`, `theme.cpp`, `ui.cpp`, `psram.h`, `tools/gen_gfxfont.py` |
 | Screen simulator | `tools/sim/` |
 
@@ -231,7 +232,19 @@ An event for a new/tracker device raises the red banner "PROXIMITY · NEW DEVICE
 
 Result: `activity = mean(enabled sources) · al_sens / 5`, clamped to 0..1. The state: `≥ al_alarm` → alarm, `≥ al_warn` → attention, `≥ al_warn/2` → active, otherwise quiet. HQ shows the result and small per-source bars (disabled ones crossed out), so the user can see **why** the level is what it is.
 
-## 5. Display and styling
+### 4.3 Emergency IR Shutdown ("Evil Mode")
+
+`irBegin()` keeps the IR receiver active in the background. When **Settings › Emergency** is open, pressing any IR remote button binds its protocol, address and command (`emirp`, `emira`, `emirc` in NVS). Receiving that key anywhere outside IR probe mode triggers `powerEmergency()`: a countdown (`emsec`, 1–30 s) with a red LED strobe (`emled`) and loud siren (`emvol`, via `audioSiren()`, ignoring UI mute) before entering deep sleep.
+
+## 5. Black Box & Autonomous Watch (`src/core/blackbox.cpp`)
+
+TENGEN records RF telemetry and events into a PSRAM ring buffer backed by a 2 MB **LittleFS** archive under `/bb/` (segmented binary ring files + `meta.bin`, flushed every 5 minutes or 64 frames / 32 events for flash wear safety):
+
+- **Telemetry (`BBFrame`, 32 bytes packed):** timestamp (`ts` UTC or uptime), flags (`BBF_TIME_OK`, `BBF_WATCH`, `BBF_USB`, `BBF_WIFI_ON`, `BBF_SUB_ON`), overall `threat` index (0..100), BLE total/trackers/known/peak RSSI, Wi-Fi nets/pps, Sub-GHz bursts/floor, audio dBFS, battery %.
+- **Events (`BBEvent`, 48 bytes packed):** timestamp, `BBEventKind` (tracker, known arrive/depart, proximity, 433 burst, IR command, NFC tap, threat peak, watch start/stop), severity, RSSI, metadata, and 36-byte UTF-8 label.
+- **Autonomous Watch ("Дозор", `watchSection`):** when armed, periodically wakes BLE, Wi-Fi, Sub-GHz, and Sound on a cycle (15 s on USB, 30 s on battery) to log snapshots and events, then puts radios back to sleep. Exposed via `/api/bb/*` and visualized in **HQ › Archive** and **HQ › Command** (Time-Machine scrubber).
+
+## 6. Display and styling
 
 ### 5.1 Hardware and loop
 

@@ -4,7 +4,7 @@ This section describes how every part of TENGEN is built locally and in GitHub A
 
 ## Versioning
 
-There is one version for everything: the `VERSION` file in the repository root (currently one line like `2.0-test6`).
+There is one version for everything: the `VERSION` file in the repository root (currently `1.0.1`).
 
 | Consumer | How it reads `VERSION` |
 |---|---|
@@ -115,8 +115,7 @@ Triggers:
 
 | Event | Condition |
 |---|---|
-| `push` | any branch, and tags `v*` |
-| `pull_request` | any |
+| `push` | `main` branch, and tags `v*` |
 | `workflow_dispatch` | input `release_tag` (empty = just build) |
 
 `paths-ignore` for push and pull request: `**.md`, `docs/**`, `LICENSE`, `fonts/*.txt`, `.gitignore`. A change touching only these files does not start a build. Path filters do not apply to tags, so a `v*` tag always builds. The commit message tag `[skip ci]` (GitHub's built-in feature) is used for comment-only or text-only commits.
@@ -144,7 +143,7 @@ firmware (ubuntu-latest)
 |---|---|---|
 | `dist/tengen_firmware_ota.bin` | 2 830 000 | 2.69 MB on v2.0-test5 |
 | `dist/flash_tengen.html` | 4 150 000 | 3.94 MB |
-| tablet page gzip (`src/web/tablet_page.h`, counted as number of `0x..` bytes) | 231 000 | |
+| tablet page gzip (`src/web/tablet_page.h`, counted as number of `0x..` bytes) | 245 000 | |
 
 7. Upload artifact `firmware-<sha>` (`dist/*`).
 8. Release step (see below).

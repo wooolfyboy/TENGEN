@@ -9,7 +9,7 @@
 //   T.GL.quad(P, { t, foo: [1,2,3], tex: T.GL.tex('name', data, w, h) })   // full-screen pass
 //   T.GL.draw(g, x, y, w, h)               // put the result on the view's 2D canvas
 (() => {
-const GL = T.GL = { ok: false, cv: null, gl: null, progs: [], texs: new Map(), bufs: new Map() };
+const GL = window.GL = T.GL = { ok: false, cv: null, gl: null, progs: [], texs: new Map(), bufs: new Map() };
 const off = new URLSearchParams(location.search).has('nogl');
 try {
   if (!off) {

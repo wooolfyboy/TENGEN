@@ -1,6 +1,6 @@
 // ---- TENGEN HUD for the tablet: firmware tokens (core/theme.cpp) and brushes ----
 // Same HUD as on the stick, plus depth, glow and particles.
-const T = window.T = { views: [] };
+export const T = window.T = { views: [] };
 // colors exactly as on the stick
 T.C = { bg: '#05080d', acc: '#3ee6ff', hot: '#ebfaff', alert: '#ff7a1a', label: '#96afc0', dim: '#5a7080', line: '#203240', panel: '#0e2a34',
   steel: '#96afc0' };
@@ -39,7 +39,7 @@ T.hex8 = (h, signed) => {
 };
 T.el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // inside the tablet app (Capacitor): the page is local, the stick is reached by its address on the TENGEN network
-T.VERSION = '@@VERSION@@';                               // TENGEN version (build.py fills it from the VERSION file)
+T.VERSION = typeof __TENGEN_VERSION__ !== 'undefined' ? __TENGEN_VERSION__ : '2.0.0';
 T.native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 T.STICK = '192.168.4.1';
 const safeHost = () => { const h = new URLSearchParams(location.search).get('host'); return h && /^[A-Za-z0-9._-]+(:\d{1,5})?$/.test(h) ? h : ''; };
@@ -86,12 +86,14 @@ T.unit = (W, H) => Math.min(W / 80, H / 50);
 // ---- HUD brushes (like ui.cpp on the stick): Zen air + subtle Evangelion precision ----
 // header "// TITLE" + status on the right + fading line with origin diamond & terminal tick
 T.header = (g, x, y, w, u, title, status, alert) => {
-  T.txt(g, '// ' + String(title).toUpperCase(), x, y + u * 1.55, u * 1.8, T.C.acc, 't');
+  const hdrTitle = '// ' + String(T.tr ? T.tr(String(title)) : title).toUpperCase();
+  T.txt(g, hdrTitle, x, y + u * 1.55, u * 1.8, T.C.acc, 't');
   if (status) {
     g.font = `${u * 0.92}px ${T.FM}`;
-    const room = w - T.tw(g, '// ' + String(title).toUpperCase(), u * 1.8, 't') - u * 2;
+    const room = w - T.tw(g, hdrTitle, u * 1.8, 't') - u * 2;
     g.font = `${u * 0.92}px ${T.FM}`;
-    T.txt(g, T.fit(g, String(status).toUpperCase(), Math.max(u * 4, room)), x + w, y + u * 1.45, u * 0.92, alert ? T.C.alert : T.C.label, 'm', 'right');
+    const stTxt = T.tr ? T.tr(String(status)) : String(status);
+    T.txt(g, T.fit(g, stTxt.toUpperCase(), Math.max(u * 4, room)), x + w, y + u * 1.45, u * 0.92, alert ? T.C.alert : T.C.label, 'm', 'right');
   }
   const ly = y + u * 2.1, lh = Math.max(1, u * 0.08);
   const gr = g.createLinearGradient(x, 0, x + w, 0);
@@ -104,8 +106,8 @@ T.dots = (g, x, y, u, n, i) => { for (let k = 0; k < n; k++) { const on = k === 
 T.footer = (g, x, y, w, u, l, r) => {
   g.fillStyle = T.C.line; g.fillRect(x, y, w, 1);
   g.fillStyle = T.C.acc; g.fillRect(x, y - 1, u * 0.6, 2); g.fillRect(x + w - u * 0.6, y - 1, u * 0.6, 2);
-  if (l) T.txt(g, String(l).toUpperCase(), x, y + u * 1.25, u * 0.8, T.C.dim);
-  if (r) T.txt(g, String(r).toUpperCase(), x + w, y + u * 1.25, u * 0.8, T.C.dim, 'm', 'right');
+  if (l) T.txt(g, String(T.tr ? T.tr(l) : l).toUpperCase(), x, y + u * 1.25, u * 0.8, T.C.dim);
+  if (r) T.txt(g, String(T.tr ? T.tr(r) : r).toUpperCase(), x + w, y + u * 1.25, u * 0.8, T.C.dim, 'm', 'right');
 };
 T.brackets = (g, x, y, w, h, L, col = T.C.acc, lw = 1.5) => {
   g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
@@ -332,7 +334,6 @@ T.emptyState = (g, W, H, u, title, line, alert) => {
   }
   const sz = u * 2.1;
   T.drawSealChar(g, cx - sz / 2, cy - sz / 2, sz, alert ? '警' : '静', col, !!alert);
-  T.txt(g, title, cx, cy + R + u * 2.4, u * 1.85, alert ? T.C.alert : T.C.hot, 't', 'center');
-  if (line) T.txt(g, String(line).toUpperCase(), cx, cy + R + u * 4.0, u * 0.84, T.C.label, 'm', 'center');
+  T.txt(g, T.tr ? T.tr(String(title)) : title, cx, cy + R + u * 2.4, u * 1.85, alert ? T.C.alert : T.C.hot, 't', 'center');
+  if (line) T.txt(g, String(T.tr ? T.tr(line) : line).toUpperCase(), cx, cy + R + u * 4.0, u * 0.84, T.C.label, 'm', 'center');
 };
-/*@DATA*/

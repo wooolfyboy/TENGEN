@@ -15,12 +15,17 @@
 #include "core/timeutil.h"
 #include "core/settings.h"
 #include "wifi/wifi.h"
+#include "wifi/repeater.h"
+#include "wifi/wifi_diag.h"
 #include "core/board.h"
 #include "core/display.h"
 #include "core/theme.h"
 #include "core/leds.h"
 #include "core/menu.h"
+#include "core/radio_sched.h"
+#include "core/event_bus.h"
 #include "ble/ble.h"
+#include "intel/intel.h"
 
 #include "wifi/wifi_model.h"
 static const int WIFI_STEADY_DB = 3;
@@ -82,6 +87,7 @@ static inline void IRAM_ATTR pushEv(uint8_t kind, const uint8_t* a, const uint8_
 
 static void IRAM_ATTR promCb(void* buf, wifi_promiscuous_pkt_type_t type) {
   const wifi_promiscuous_pkt_t* p = (const wifi_promiscuous_pkt_t*)buf;
+  if (wifiDiagRx(p, type)) return;
   int nf = p->rx_ctrl.noise_floor;
   if (nf < -20 && nf > -120) { g_nfSum += nf; g_nfCnt++; }
   const uint8_t* f = p->payload;
@@ -163,21 +169,28 @@ static void wifiStop() {
   g_scanning = false;
 }
 static void wifiEnter() {
-  bleRadioOff();        // one antenna shared by both
+  repeaterStop();       // stop active NAT repeater before passive scan
+  radioLease(RC_UI, R_WIFI_SCAN, RP_NORMAL);
+  radioSchedTick(millis());
   wifiStart();          // submenu only scans; packet capture starts when a screen opens
 }
 static void wifiLeave() {
   promOff();
-  wifiRadioOff();       // left: Wi-Fi off
+  wifiScannerOff();     // left: Wi-Fi off
+  radioRelease(RC_UI);
+  radioSchedTick(millis());
   ledsOff();
 }
-void wifiRadioOff() { wifiStop(); }
+void wifiScannerOff() { wifiStop(); }
+void wifiRadioOff()   { repeaterStop(); wifiStop(); }
 
 static void wifiSetMode(int m) {
   int prev = g_wMode;
   g_wMode = (m + W_NUM) % W_NUM;
   g_wDetail = false;
   if (wNeedsProm(g_wMode)) promOn(); else promOff();
+  radioLease(RC_UI, R_WIFI_SCAN | (wNeedsProm(g_wMode) ? R_WIFI_PROM : 0), RP_NORMAL);
+  radioSchedTick(millis());
   // all-channel and single-channel scans are incompatible: restart
   if ((prev == W_FIND) != (g_wMode == W_FIND) && g_scanning) {
     esp_wifi_scan_stop(); WiFi.scanDelete(); g_scanning = false;
@@ -249,6 +262,18 @@ static void wifiScanTick(uint32_t now) {
     g_wEverScanned = true;
     for (auto it = g_aps.begin(); it != g_aps.end(); )
       if (msSince(now, it->second.t) > AP_REMEMBER_MS) it = g_aps.erase(it); else ++it;
+    IntelWifiAp iw[48];
+    int iwN = 0;
+    for (auto it = g_aps.begin(); it != g_aps.end() && iwN < 48; ++it) {
+      const Ap& src = it->second;
+      IntelWifiAp& dst = iw[iwN++];
+      memcpy(dst.bssid, src.bssid, 6);
+      strlcpy(dst.ssid, src.ssid, sizeof(dst.ssid));
+      dst.rssi = src.rssi;
+      dst.enc = src.enc;
+      dst.hotspot = src.hotspot;
+    }
+    if (iwN > 0) intelFeedWifi(iw, iwN);
     if (g_wDetail && g_wSel) {               // history for the detail view
       if (g_wSparkFor != g_wSel) { g_wSparkFor = g_wSel; g_wSparkN = 0; }
       auto it = g_aps.find(g_wSel);
@@ -257,6 +282,7 @@ static void wifiScanTick(uint32_t now) {
       else { memmove(g_wSpark, g_wSpark + 1, W_SPARK_N - 1); g_wSpark[W_SPARK_N - 1] = v; }
     }
     wifiOrderUpdate(false);
+    eventBus().publish(BusEvent{ EV_WIFI_SCAN_DONE, now, (int32_t)g_aps.size(), 0, nullptr });
   } else {                                    // FIND: fast single-channel pass
     uint64_t t = g_wSel;
     if (g_fFor != t) { g_fFor = t; g_fSparkN = 0; }
@@ -430,19 +456,19 @@ static void wifiScreenInfo(int i, SubItem& it) {
   const char* const names[W_NUM] = { L("Networks", "Сети"), L("Channels", "Каналы"), L("Activity", "Активность"), L("Clients", "Клиенты"), L("Finder", "Поиск") };
   const char* const descs[W_NUM] = { L("list + details", "список и подробности"), L("who uses which channel", "кто на каком канале"), L("packets & noise", "пакеты и шум"),
     L("devices in networks", "устройства в сетях"), L("best signal spot", "где сигнал лучше") };
-  it.name = names[i]; it.desc = descs[i]; strcpy(it.value, "-");
+  it.name = names[i]; it.desc = descs[i]; strlcpy(it.value, "-", sizeof(it.value));
   switch (i) {
     case W_NETS:
-      if (g_wEverScanned) sprintf(it.value, "%d", (int)g_aps.size()); else strcpy(it.value, "...");
+      if (g_wEverScanned) snprintf(it.value, sizeof(it.value), "%d", (int)g_aps.size()); else strlcpy(it.value, "...", sizeof(it.value));
       break;
-    case W_CHANNELS: { int bc = bestChannel(); if (bc) sprintf(it.value, L("best %d", "лучший %d"), bc); break; }
+    case W_CHANNELS: { int bc = bestChannel(); if (bc) snprintf(it.value, sizeof(it.value), L("best %d", "лучший %d"), bc); break; }
     case W_ACTIVITY: {
       float tot = 0;
       for (int c = 1; c <= CH_MAX; c++) tot += g_ppsMgmt[c] + g_ppsData[c];
-      if (tot > 0) sprintf(it.value, "%d/s", (int)tot);
+      if (tot > 0) snprintf(it.value, sizeof(it.value), "%d/s", (int)tot);
       break;
     }
-    case W_CLIENTS: if (!g_stas.empty()) sprintf(it.value, "%d", (int)g_stas.size()); break;
+    case W_CLIENTS: if (!g_stas.empty()) snprintf(it.value, sizeof(it.value), "%d", (int)g_stas.size()); break;
     case W_FIND:
       if (g_wSel && g_aps.count(g_wSel)) {
         char nm[24]; fitText(ssidOr(g_aps[g_wSel]), nm, sizeof(nm), 90, 2);
@@ -481,6 +507,11 @@ static void wifiDraw(uint32_t now) {
 static void wifiSubtitle(char* out, size_t n) {
   if (g_wEverScanned) snprintf(out, n, "%d %s", (int)g_aps.size(), PL((int)g_aps.size(), "network", "networks", "сеть", "сети", "сетей"));
   else                snprintf(out, n, "%s", L("open to scan", "откройте для поиска"));
+}
+
+bool wifiDiagStart(const uint8_t bssid[6], const char* ssid, uint8_t ch, uint8_t bw,
+                   const uint8_t* excludeMac, bool softApActive) {
+  return wifiDiagBegin(bssid, ssid, ch, bw, excludeMac, softApActive, promCb);
 }
 
 const Section wifiSection = {

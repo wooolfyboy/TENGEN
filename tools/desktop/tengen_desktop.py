@@ -79,105 +79,25 @@ sys.path.insert(0, os.path.join(HERE, "..", "pc_monitor"))
 import pc_monitor as pm            # noqa: E402  (load, music, sound, media keys, stick discovery)
 sys.path.insert(0, HERE)
 from events import Engine, cfg_from_settings, KINDS   # noqa: E402  (alert engine, no windows)
+from bridge import HomeAssistantBridge, MQTT_DEF     # noqa: E402  (local MQTT / HA Discovery bridge)
+from macros import MacroEngine                       # noqa: E402  (local IR / NFC macros)
+from i18n_desktop import TX, PP_TX                   # noqa: E402
+from transport import Msg, Link, Monitor             # noqa: E402
+import audit as audit_mod                            # noqa: E402
 
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
-# ---------- window language: last known TENGEN firmware language, else the OS language ----------
-TX = {
-    "en": {
-        "sub": "desktop · HQ and PC monitor", "usb_s": "over the cable · internet stays on", "wifi_s": "via the TENGEN access point",
-        "auto": "AUTO", "auto_s": "USB if TENGEN is on the cable", "hint": "F11 — full screen · F2 — back to this screen · F3 — widget · open Web on TENGEN",
-        "countdown": "starting {m} in {n} s · or pick another", "wait": "please wait…",
-        "wifi_open": "opening 192.168.4.1 — the computer must be on the TENGEN Wi-Fi",
-        "usb_find": "looking for TENGEN on USB…", "usb_find2": "looking for TENGEN on USB… connect it with a cable and turn it on",
-        "usb_none": "TENGEN not found on USB — check the cable (or choose Wi-Fi)",
-        "usb_load": "loading HQ from TENGEN… {p}%", "failed": "failed: {e}", "no_page": "no page",
-        "not_on_usb": "TENGEN is not on USB",
-        "no_answer": "TENGEN does not answer — is firmware v1.8-test4 or newer installed? Is the old PC monitor closed?",
-        "no_send": "TENGEN did not send the page", "partial": "the page arrived incomplete ({a} of {b})",
-        "pp_btn": "⚙ ALERTS & WIDGET", "pp_h": "ALERTS <b>警報</b> · WIDGET",
-        "pp_hint": "Near / new / tracker thresholds are shared with TENGEN and the tablet (HQ → ⚙ ALERTS). Here: what to show on this computer and how.",
-        "pp_test": "TEST POPUP", "pp_done": "DONE",
-        "tray_open": "Open HQ", "tray_widget": "Widget on top", "tray_popups": "Popup alerts", "tray_native": "System notifications instead of popups",
-        "usb_perm": "no access to {p} — Linux: run `sudo usermod -aG dialout $USER`, then log out and back in",
-        "tray_click": "Click-through widget", "tray_style": "Style", "tray_corner": "Corner", "tray_mode": "Connection", "tray_prefs": "Alert settings…",
-        "tray_quit": "Quit", "test_text": "this is how an alert looks",
-    },
-    "ru": {
-        "sub": "desktop · штаб и монитор ПК", "usb_s": "по кабелю · интернет остаётся", "wifi_s": "через точку доступа TENGEN",
-        "auto": "АВТО", "auto_s": "USB, если TENGEN на кабеле", "hint": "F11 — во весь экран · F2 — снова этот выбор · F3 — виджет · на TENGEN открой раздел Web",
-        "countdown": "запуск: {m} через {n} с · или выбери другой", "wait": "подожди…",
-        "wifi_open": "открываю 192.168.4.1 — компьютер должен быть подключён к Wi-Fi TENGEN",
-        "usb_find": "ищу TENGEN на USB…", "usb_find2": "ищу TENGEN на USB… подключи кабелем и включи",
-        "usb_none": "TENGEN не найден на USB — проверь кабель (или выбери Wi-Fi)",
-        "usb_load": "загружаю штаб с TENGEN… {p}%", "failed": "не вышло: {e}", "no_page": "нет страницы",
-        "not_on_usb": "TENGEN не на USB",
-        "no_answer": "TENGEN не отвечает — на нём прошивка v1.8-test4 или новее? Старый монитор ПК закрыт?",
-        "no_send": "TENGEN не прислал страницу", "partial": "страница пришла не целиком ({a} из {b})",
-        "pp_btn": "⚙ ОПОВЕЩЕНИЯ И ВИДЖЕТ", "pp_h": "ОПОВЕЩЕНИЯ <b>警報</b> · ВИДЖЕТ",
-        "pp_hint": "Пороги «близко», «новое» и трекеры — общие с TENGEN и планшетом (штаб → ⚙ ALERTS). Здесь — что и как показывать на этом компьютере.",
-        "pp_test": "ПРОВЕРИТЬ ПЛАШКУ", "pp_done": "ГОТОВО",
-        "tray_open": "Открыть штаб", "tray_widget": "Виджет поверх окон", "tray_popups": "Всплывающие оповещения", "tray_native": "Системные уведомления вместо плашек",
-        "usb_perm": "нет доступа к {p} — Linux: выполни `sudo usermod -aG dialout $USER` и перезайди в систему",
-        "tray_click": "Сквозные клики по виджету", "tray_style": "Стиль", "tray_corner": "Угол", "tray_mode": "Связь", "tray_prefs": "Настройки оповещений…",
-        "tray_quit": "Выход", "test_text": "так будет выглядеть оповещение",
-    },
-}
-
-
-# alert/widget settings panel texts (start screen), by window language
-PP_TX = {
-    "en": {
-        "h_pop": "Popups", "h_kinds": "What to show", "h_quiet": "Quiet hours", "h_widget": "Widget", "h_window": "Window",
-        "rows": {"popups": ["Show alerts", "a card in the screen corner, above all windows"],
-                 "native": ["Windows notifications instead", "regular system ones, in the notification center"],
-                 "style": ["Style", "follows the TENGEN theme, or fixed"], "corner": ["Screen corner", ""],
-                 "duration": ["Shown for, s", ""], "per_min": ["At most per minute", "alarms may exceed the limit (up to twice)"],
-                 "quiet": ["Enable", "no popups during these hours"], "quiet_from": ["From (hour)", ""], "quiet_to": ["To (hour)", ""],
-                 "quiet_trackers": ["Still show a nearby tracker", ""],
-                 "widget": ["Widget on top", "mini radar, activity, temperature, remote, card · double click — HQ"],
-                 "opacity": ["Opacity", "0.3 … 1"], "clickthrough": ["Click-through", "clicks pass through the widget (turn off in the tray menu)"],
-                 "tray": ["Close button — to tray", "keeps running by the clock; quit from the tray icon menu"],
-                 "start_full": ["Open full screen", "like F11; the window size and position are remembered anyway"],
-                 "zoom": ["Interface scale", "everything in the window bigger or smaller"],
-                 "autostart": ["Start with the system", "when you sign in"], "start_tray": ["…straight to the tray", "no window at autostart — only the icon by the clock"]},
-        "styles": [["auto", "as the TENGEN theme"], ["denko", "DENKO"], ["kurenai", "KURENAI"]],
-        "corners": [["br", "bottom right"], ["bl", "bottom left"], ["tr", "top right"], ["tl", "top left"]],
-        "kinds": {"new": ["New device nearby", "per the TENGEN alert thresholds"], "tracker": ["Tracker nearby", "AirTag and similar tags"],
-                  "ir": ["Remote", "which remote and which button"], "nfc": ["NFC card / tag", "card type"],
-                  "sensor": ["New 433 MHz sensor", "thermometer, doorbell, gate remote"], "temp": ["Outdoor temperature", "if it changed by 1° or more"],
-                  "battery": ["TENGEN battery", "below 15%"], "link": ["Link to TENGEN", "lost / restored"]},
-    },
-    "ru": {
-        "h_pop": "Всплывающие плашки", "h_kinds": "Что показывать", "h_quiet": "Тихие часы", "h_widget": "Виджет", "h_window": "Окно",
-        "rows": {"popups": ["Показывать оповещения", "плашка в углу экрана поверх всех окон"],
-                 "native": ["Уведомления Windows вместо плашек", "обычные системные, в центре уведомлений"],
-                 "style": ["Стиль", "как тема TENGEN или всегда один"], "corner": ["Угол экрана", ""],
-                 "duration": ["Сколько висит, с", ""], "per_min": ["Не больше в минуту", "тревоги могут пройти сверх лимита (не больше двойного)"],
-                 "quiet": ["Включить", "в эти часы плашек нет"], "quiet_from": ["С (час)", ""], "quiet_to": ["До (час)", ""],
-                 "quiet_trackers": ["Трекер рядом — всё равно показать", ""],
-                 "widget": ["Виджет поверх окон", "мини-радар, активность, температура, пульт, карта · двойной клик — штаб"],
-                 "opacity": ["Непрозрачность", "0.3 … 1"], "clickthrough": ["Сквозные клики", "клики проходят сквозь виджет (выключить — в меню трея)"],
-                 "tray": ["Крестик — в трей", "программа работает у часов; выход — из меню значка"],
-                 "start_full": ["Открывать во весь экран", "как F11; размер и место окна запоминаются и так"],
-                 "zoom": ["Масштаб интерфейса", "всё в окне крупнее или мельче"],
-                 "autostart": ["Запускать вместе с системой", "при входе в систему"], "start_tray": ["…сразу в трей", "при автозапуске без окна — только значок у часов"]},
-        "styles": [["auto", "как тема TENGEN"], ["denko", "DENKO"], ["kurenai", "KURENAI"]],
-        "corners": [["br", "справа внизу"], ["bl", "слева внизу"], ["tr", "справа вверху"], ["tl", "слева вверху"]],
-        "kinds": {"new": ["Новое устройство рядом", "по порогам тревог TENGEN"], "tracker": ["Трекер рядом", "AirTag и похожие метки"],
-                  "ir": ["Пульт", "кто и какую кнопку нажал"], "nfc": ["Карта / метка NFC", "тип карты"],
-                  "sensor": ["Новый датчик 433 МГц", "термометр, звонок, пульт ворот"], "temp": ["Температура за окном", "если изменилась на 1° и больше"],
-                  "battery": ["Батарея TENGEN", "ниже 15%"], "link": ["Связь с TENGEN", "пропала / вернулась"]},
-    },
-}
-
 # alert titles (events.py writes English): Russian translations for the Russian window
 NOTE_RU = {"TRACKER NEARBY": "ТРЕКЕР РЯДОМ", "NEW DEVICE NEARBY": "НОВОЕ УСТРОЙСТВО РЯДОМ", "REMOTE": "ПУЛЬТ", "CARD": "КАРТА",
            "433 REMOTE / BELL": "ПУЛЬТ / ЗВОНОК 433", "NEW 433 SENSOR": "НОВЫЙ ДАТЧИК 433", "OUTSIDE": "ЗА ОКНОМ",
            "TENGEN BATTERY LOW": "TENGEN: БАТАРЕЯ РАЗРЯЖЕНА", "LINK LOST": "СВЯЗЬ С TENGEN ПРОПАЛА", "LINK RESTORED": "СВЯЗЬ С TENGEN ВЕРНУЛАСЬ",
+           "SUB-GHZ JAMMING": "ГЛУШЕНИЕ 433 МГЦ", "WI-FI EVIL TWIN": "ДВОЙНИК WI-FI", "NEW ROOM EMITTER": "НОВЫЙ ПЕРЕДАТЧИК В КОМНАТЕ",
+           "CO-TRAVEL TRACKER": "ТРЕКЕР СЛЕДОВАНИЯ", "UNUSUAL ACTIVITY": "АНОМАЛИЯ В ЭФИРЕ", "INTEL ALERT": "УМНАЯ ТРЕВОГА",
+           "FOCUS MODE ON": "ФОКУС · ТИХИЙ РЕЖИМ ВКЛ", "FOCUS MODE OFF": "ФОКУС · ТИХИЙ РЕЖИМ ВЫКЛ",
+           "MACRO EXECUTED": "МАКРОС ВЫПОЛНЕН", "MACRO BLOCKED": "МАКРОС ЗАБЛОКИРОВАН",
            "TEST · NEW DEVICE NEARBY": "ПРОВЕРКА · НОВОЕ УСТРОЙСТВО РЯДОМ"}
 
 
@@ -206,13 +126,6 @@ def os_lang():
     import locale
     loc = (locale.getlocale()[0] or os.environ.get("LANG") or "").lower()
     return "ru" if loc.startswith("ru") else "en"
-
-
-class Msg(RuntimeError):
-    """Error carrying a TX key (text is looked up in the window language)."""
-    def __init__(self, key, **kw):
-        super().__init__(key)
-        self.key, self.kw = key, kw
 
 
 # ---------- app settings ----------
@@ -347,348 +260,6 @@ def cfg_save(c):
 
 
 # ============================================================
-#  USB link to the stick: one port for everything.
-#  "@..." lines belong to the app (stream, replies, page), the rest to the PC monitor
-#  (KEY ..., AUD ...). Writes go through pm.send (shared lock) so lines never interleave.
-# ============================================================
-class Link:
-    def __init__(self, find_port=None, open_port=None):
-        self.find_port = find_port or pm.find_port
-        self.open_port = open_port or pm.open_port
-        self.port = None
-        self.port_name = ""
-        self.lock = threading.Lock()
-        self.cv = threading.Condition()
-        self.events = deque(maxlen=3000)
-        self.want_q = ""
-        self.want_t = 0.0
-        self.req_id = 0
-        self.pending = {}
-        self.pages = {}
-        self.on_line = None            # PC monitor: lines without "@" (KEY / AUD)
-        self.on_event = None           # alert engine: every stick event (ev, json)
-        self.extra = ""                # extra subscriptions for alerts/widget (even if HQ is on another tab)
-        self.page_q = ""               # the page's own subscription
-        self.on_port = None            # PC monitor: port opened / lost
-        self.dev_lang = None           # TENGEN firmware language (from the st event)
-        self.stop = False
-        threading.Thread(target=self._keeper, daemon=True).start()
-
-    # --- port ---
-    def connected(self):
-        return self.port is not None
-
-    def _keeper(self):
-        while not self.stop:
-            if self.port is None:
-                name = self.find_port()
-                if name:
-                    try:
-                        p = self.open_port(name)
-                        p.timeout = 0.2
-                        self.port, self.port_name = p, name
-                        self.perm_err = ""
-                        log("USB: TENGEN на", name)
-                        threading.Thread(target=self._reader, args=(p,), daemon=True).start()
-                        if self.on_port:
-                            self.on_port(p)
-                        if self.want_q:
-                            self.send_line("@W " + self.want_q)
-                        if self.on_event:
-                            self.on_event("_link", "true")
-                    except Exception as e:
-                        log("USB: не открылся", name, e)
-                        # Linux: port exists but no permission (dialout group): show a hint on the start screen
-                        self.perm_err = name if (isinstance(e, PermissionError) or getattr(e, "errno", None) == 13
-                                                 or "permission" in str(e).lower()) else ""
-                        time.sleep(2)
-                        continue
-                else:
-                    time.sleep(1)
-                    continue
-            # "I am here" every 2 s: the stick keeps the subscription while it hears the app
-            if self.want_q and time.time() - self.want_t > 2:
-                self.send_line("@W " + self.want_q)
-            time.sleep(0.25)
-
-    def _lost(self, p):
-        if self.port is p:
-            log("USB: связь пропала")
-            self.port = None
-            try:
-                p.close()
-            except Exception:
-                pass
-            if self.on_port:
-                self.on_port(None)
-            self._push("_x", '"nostick"')
-            if self.on_event:
-                self.on_event("_link", "false")
-
-    def send_line(self, s):
-        p = self.port
-        if p is None:
-            return False
-        try:
-            pm.send(p, (s + "\n").encode("utf-8"))
-            if s.startswith("@W"):
-                self.want_t = time.time()
-            return True
-        except Exception:
-            self._lost(p)
-            return False
-
-    def _reader(self, p):
-        buf = b""
-        while self.port is p and not self.stop:
-            try:
-                chunk = p.read(p.in_waiting or 1)
-            except Exception:
-                self._lost(p)
-                return
-            if not chunk:
-                continue
-            buf += chunk
-            if len(buf) > 262144 and b"\n" not in buf:
-                buf = b""                                    # guard against corrupted unbounded serial stream
-                continue
-            while b"\n" in buf:
-                raw, buf = buf.split(b"\n", 1)
-                line = raw.decode("utf-8", "replace").rstrip("\r")
-                if line:
-                    try:
-                        self.handle(line)
-                    except Exception as e:
-                        log("строка не разобрана:", e, line[:80])
-
-    # --- incoming lines ---
-    def handle(self, line):
-        if line.startswith("@E "):
-            ev, _, js = line[3:].partition(" ")
-            if ev == "st" and '"lang"' in js:
-                try:
-                    self.dev_lang = json.loads(js).get("lang") or self.dev_lang
-                except Exception:
-                    pass
-            self._push(ev, js)
-        elif line.startswith("@R "):
-            rid, _, js = line[3:].partition(" ")
-            with self.lock:
-                w = self.pending.get(rid)
-            if w:
-                w[1] = js
-                w[0].set()
-        elif line.startswith("@g "):
-            self._page_part(line[3:])
-        elif line.startswith("@X "):
-            self._push("_x", json.dumps(line[3:].strip()))
-        elif self.on_line:
-            self.on_line(line)
-
-    def _push(self, ev, js):
-        if self.on_event and ev[0] != "_":
-            try:
-                self.on_event(ev, js)
-            except Exception as e:
-                log("оповещения:", e)
-        with self.cv:
-            if ev == "snd" and len(self.events) > 200:   # page is behind: stale sound is useless
-                return
-            self.events.append((ev, js))
-            self.cv.notify_all()
-
-    # --- for the page ---
-    def want(self, q):
-        self.page_q = q
-        self._rewant()
-
-    def set_extra(self, parts):
-        if parts != self.extra:
-            self.extra = parts
-            self._rewant()
-
-    def _rewant(self):
-        """Subscription = what HQ watches + what alerts need (ble, ir, nfc, sens, wx)."""
-        q = self.page_q                                  # form "want=ble,wifi&sm=0&sb=1" (same as SSE)
-        if self.extra:
-            head, sep, tail = q.partition("&")
-            if head.startswith("want="):
-                head = head[5:]
-            have = [x for x in head.split(",") if x]
-            for x in self.extra.split(","):
-                if x and x not in have:
-                    have.append(x)
-            q = "want=" + ",".join(have) + (sep + tail if sep else "")
-        if q == self.want_q:
-            return
-        self.want_q = q
-        if q:
-            self.send_line("@W " + q)
-
-    def poll(self, wait=0.25):
-        with self.cv:
-            if not self.events:
-                self.cv.wait(wait)
-            items = list(self.events)
-            self.events.clear()
-        out = []
-        for ev, js in items:
-            try:
-                json.loads(js)
-                out.append("[%s,%s]" % (json.dumps(ev), js))
-            except Exception:
-                pass
-        return "[" + ",".join(out) + "]"
-
-    def api(self, path, timeout=3.0):
-        w = [threading.Event(), None]
-        with self.lock:
-            self.req_id += 1
-            rid = str(self.req_id)
-            self.pending[rid] = w
-        try:
-            if not self.send_line("@Q %s %s" % (rid, path)):
-                return '{"ok":false,"err":"no device on USB"}'
-            if not w[0].wait(timeout):
-                return '{"ok":false,"err":"timeout"}'
-            return w[1]
-        finally:
-            with self.lock:
-                self.pending.pop(rid, None)
-
-    # --- page from the stick (gzip in chunks) ---
-    def _page_part(self, rest):
-        parts = rest.split(" ")
-        if len(parts) < 2:
-            return
-        pid = parts[0]
-        with self.lock:
-            pg = self.pages.get(pid)
-        if pg is None:
-            return
-        if parts[1] == "begin":
-            pg["size"] = int(parts[2])
-            pg["sha"] = parts[3] if len(parts) > 3 else ""
-        elif parts[1] == "end":
-            pg["done"].set()
-        elif len(parts) >= 3:
-            idx = int(parts[1])
-            data = base64.b64decode(parts[2])
-            old = pg["chunks"].get(idx)
-            pg["chunks"][idx] = data
-            pg["got"] += len(data) - (len(old) if old is not None else 0)
-
-    def get_page(self, timeout=60, progress=None, tries=3):
-        """Fetch the page; if a chunk got lost (USB-CDC occasionally drops a 64-byte packet,
-        giving a partial page or bad gzip), silently retry."""
-        for n in range(1, tries + 1):
-            try:
-                return self._get_page_once(timeout, progress)
-            except Msg as e:
-                if e.key != "partial" or n == tries:
-                    raise
-                log("страница: пришла не целиком (%s из %s) — прошу ещё раз (%d)" % (e.kw.get("a"), e.kw.get("b"), n + 1))
-            except (OSError, EOFError, zlib.error) as e:      # bad gzip (BadGzipFile is an OSError)
-                if n == tries:
-                    raise Msg("partial", a="?", b="?")
-                log("страница: не распаковалась (%s) — прошу ещё раз (%d)" % (e, n + 1))
-
-    def _get_page_once(self, timeout, progress):
-        pg = {"chunks": {}, "size": 0, "got": 0, "sha": "", "done": threading.Event()}
-        with self.lock:
-            self.req_id += 1
-            pid = str(self.req_id)
-            self.pages[pid] = pg
-        try:
-            if not self.send_line("@G " + pid):
-                raise Msg("not_on_usb")
-            t0 = time.time()
-            while not pg["done"].wait(0.2):
-                if progress and pg["size"]:
-                    progress(pg["got"], pg["size"])
-                if not pg["size"] and time.time() - t0 > 6:
-                    raise Msg("no_answer")
-                if time.time() - t0 > timeout:
-                    raise Msg("no_send")
-            data = b"".join(pg["chunks"][k] for k in sorted(pg["chunks"]))
-            if pg["size"] and len(data) != pg["size"]:
-                raise Msg("partial", a=len(data), b=pg["size"])
-            html = gzip.decompress(data).decode("utf-8")
-            if pg["sha"] and hashlib.sha256(html.encode("utf-8")).hexdigest()[:len(pg["sha"])] != pg["sha"]:
-                log("страница: контрольная сумма не совпала (", pg["sha"], ") — показываю как есть")
-            return html
-        finally:
-            with self.lock:
-                self.pages.pop(pid, None)
-
-
-# ============================================================
-#  PC monitor: same as tools/pc_monitor, but on the shared port
-# ============================================================
-class Monitor:
-    def __init__(self, link):
-        self.link = link
-        self.col = pm.Collector()
-        self.media = pm.NowPlaying()
-        self.tap = pm.AudioTap()
-        self.orbits = pm.Orbits()
-        self.wake = threading.Event()
-        link.on_line = self.on_line
-        link.on_port = self.on_port
-        threading.Thread(target=self.run, daemon=True).start()
-
-    def on_port(self, p):
-        self.tap.port = p
-
-    def on_line(self, line):
-        if line == "AUD ON":
-            self.tap.request()
-        elif line == "AUD OFF":
-            self.tap.stop()
-        elif line.startswith("KEY "):
-            pm.press(line[4:].strip())
-            self.wake.set()
-
-    def run(self):
-        last_tle = 0.0
-        next_t = time.monotonic()
-        while True:
-            port = self.link.port
-            if port is not None:
-                try:
-                    if self.wake.is_set():
-                        self.wake.clear()
-                        time.sleep(0.05)
-                        v = pm.read_volume()
-                        if v:
-                            pm.send(port, ("PV vol=%d mute=%d\n" % (v[0], 1 if v[1] else 0)).encode())
-                        self.wake.wait(max(0.0, next_t - time.monotonic()))
-                        continue
-                    line, _cpu, _ram = self.col.line()
-                    pm.send(port, line.encode("ascii", "replace"))
-                    v = pm.read_volume()
-                    if v:
-                        pm.send(port, ("PV vol=%d mute=%d\n" % (v[0], 1 if v[1] else 0)).encode())
-                    if self.media.line:
-                        pm.send(port, self.media.line.encode("utf-8"))
-                    if self.col.city:
-                        pm.send(port, self.col.city.encode("ascii", "replace"))
-                    if self.orbits.lines and time.time() - last_tle > 60:
-                        last_tle = time.time()
-                        for l in self.orbits.lines:
-                            pm.send(port, l.encode("ascii", "ignore"))
-                except Exception as e:
-                    log("монитор: ошибка записи", e)
-                    self.link._lost(port)
-            next_t += 1.0
-            wait = next_t - time.monotonic()
-            if wait < 0:
-                next_t = time.monotonic()
-                wait = 0
-            self.wake.wait(wait)
-
-
-# ============================================================
 #  Window pages: mode picker and HQ (local server on 127.0.0.1)
 # ============================================================
 BRIDGE = """<script>
@@ -744,6 +315,17 @@ class JsApi:
     def widget_state(self):
         return bool(self._app.engine.prefs.get("widget"))
 
+    def save_audit_report(self, filename, content, kind="html"):
+        """Save an offline HTML or JSON RF audit report into APPDIR/audits."""
+        if kind not in ("html", "json"):
+            return {"ok": False, "err": "bad_kind"}
+        try:
+            ext = ".json" if kind == "json" else ".html"
+            path = audit_mod.save_report(os.path.join(APPDIR, "audits"), filename, content, default_ext=ext)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            return {"ok": False, "err": str(e)}
+
 
 LAUNCHER = """<!doctype html><html lang="%LANG%"><head><meta charset="utf-8"><title>TENGEN Desktop</title>
 <style>
@@ -769,8 +351,12 @@ button:hover,button.on{border-color:var(--acc);box-shadow:0 0 18px rgba(255,255,
 #pp h3{color:var(--acc);font-size:13px;letter-spacing:.2em;margin:22px 0 6px;text-transform:uppercase}
 .it{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
 .it span small{display:block;color:var(--dim);font-size:12px}
-.it select,.it input[type=number]{background:#111;color:var(--hot);border:1px solid var(--line);padding:6px 8px;font:14px 'Segoe UI'}
+.it select,.it input[type=number],.it input[type=text],.it input[type=password]{background:#111;color:var(--hot);border:1px solid var(--line);padding:6px 8px;font:14px 'Segoe UI'}
 .it input[type=number]{width:80px}
+.it input[type=text],.it input[type=password]{width:200px}
+.it .btn{min-width:0;padding:6px 12px;font-size:12px;letter-spacing:.08em}
+.it .meta{color:var(--dim);font-size:12px;max-width:340px;text-align:right;word-break:break-all}
+.pp-err{color:#ff5252;font-size:12px;margin-top:8px;min-height:16px}
 .tg{width:54px;height:26px;border:1px solid var(--line);background:#111;position:relative;cursor:pointer;min-width:0;padding:0}
 .tg:after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;background:var(--dim);transition:.15s}
 .tg.on{border-color:var(--acc)}.tg.on:after{left:31px;background:var(--acc)}
@@ -796,11 +382,15 @@ button:hover,button.on{border-color:var(--acc);box-shadow:0 0 18px rgba(255,255,
 var TK='%TOKEN%',H={'X-Tengen-Token':TK};
 function af(u){return fetch(u,{cache:'no-store',headers:H})}
 var X=%PP_TX%;
-var L=document.getElementById('ppl'),P=null;
+var L=document.getElementById('ppl'),P=null,M=null,MC=null,ME='';
 function set(k,v){af('/__app/prefs_set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(JSON.stringify(v))).then(function(r){return r.json()}).then(function(d){P=d.prefs;draw()})}
+function setM(k,v){af('/__app/bridge_set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(JSON.stringify(v))).then(function(r){return r.json()}).then(function(d){M=d.bridge||d;ME=d.ok===false?(d.err||''):'';draw()})}
 function row(t,h,el){var d=document.createElement('div');d.className='it';var sp=document.createElement('span');sp.textContent=t;if(h){var sm=document.createElement('small');sm.textContent=h;sp.appendChild(sm)}d.appendChild(sp);d.appendChild(el);L.appendChild(d)}
 function tog(k,v){var b=document.createElement('button');b.className='tg'+(v?' on':'');b.setAttribute('aria-label',k);b.onclick=function(){set(k,!v)};return b}
+function togFn(v,fn){var b=document.createElement('button');b.className='tg'+(v?' on':'');b.onclick=fn;return b}
 function num(k,v,mn,mx,st){var i=document.createElement('input');i.type='number';i.min=mn;i.max=mx;i.step=st;i.value=v;i.onchange=function(){var x=Math.min(mx,Math.max(mn,+i.value));set(k,x)};return i}
+function txt(tp,v,fn){var i=document.createElement('input');i.type=tp;i.value=v||'';i.onchange=function(){fn(i.value)};return i}
+function numFn(v,mn,mx,fn){var i=document.createElement('input');i.type='number';i.min=mn;i.max=mx;i.step=1;i.value=v;i.onchange=function(){fn(Math.min(mx,Math.max(mn,Math.round(+i.value||mn))))};return i}
 function sel(k,v,opts){var s=document.createElement('select');opts.forEach(function(o){var e=document.createElement('option');e.value=o[0];e.textContent=o[1];if(o[0]===v)e.selected=true;s.appendChild(e)});s.onchange=function(){set(k,s.value)};return s}
 function h3(t){var e=document.createElement('h3');e.textContent=t;L.appendChild(e)}
 function r(k){return X.rows[k]||[k,'']}
@@ -828,8 +418,39 @@ function draw(){L.innerHTML='';var p=P;
  row(r('zoom')[0],r('zoom')[1],sel('zoom',String(p.zoom),[['0.8','80%'],['0.9','90%'],['1','100%'],['1.1','110%'],['1.25','125%'],['1.5','150%']]));
  row(r('autostart')[0],r('autostart')[1],tog('autostart',p.autostart));
  if(p.autostart)row(r('start_tray')[0],r('start_tray')[1],tog('start_tray',p.start_tray));
+ if(M){
+  h3(X.h_mqtt||'MQTT');
+  row(r('mqtt_enabled')[0],r('mqtt_enabled')[1],togFn(M.enabled,function(){setM('enabled',!M.enabled)}));
+  row(r('mqtt_host')[0],r('mqtt_host')[1],txt('text',M.host,function(v){setM('host',v)}));
+  row(r('mqtt_port')[0],r('mqtt_port')[1],numFn(M.port||1883,1,65535,function(v){setM('port',v)}));
+  row(r('mqtt_user')[0],r('mqtt_user')[1],txt('text',M.user,function(v){setM('user',v)}));
+  row(r('mqtt_password')[0],r('mqtt_password')[1],txt('password',M.password,function(v){setM('password',v)}));
+  row(r('mqtt_prefix')[0],r('mqtt_prefix')[1],txt('text',M.prefix,function(v){setM('prefix',v)}));
+  row(r('mqtt_disc')[0],r('mqtt_disc')[1],txt('text',M.discovery_prefix,function(v){setM('discovery_prefix',v)}));
+  var stTxt=(M.enabled?(M.connected?'ONLINE':'OFFLINE'):'OFF')+' · pub '+M.published+' · disc '+M.discovered+(M.last_error?' ('+M.last_error+')':'');
+  var stEl=document.createElement('span');stEl.className='meta';stEl.textContent=stTxt;
+  row(r('mqtt_status')[0],r('mqtt_status')[1],stEl);
+  if(ME){var er=document.createElement('div');er.className='pp-err';er.textContent=ME;L.appendChild(er);}
+ }
+ if(MC){
+  h3(X.h_macros||'Macros');
+  var fp=document.createElement('span');fp.className='meta';fp.textContent=(MC.path||'')+' ('+MC.enabled_count+'/'+MC.count+')';
+  row(r('macros_file')[0],r('macros_file')[1],fp);
+  var cap=[];
+  if(MC.last_ir)cap.push('IR '+MC.last_ir.proto+' addr='+MC.last_ir.addr+' cmd='+MC.last_ir.cmd);
+  if(MC.last_nfc)cap.push('NFC hash='+MC.last_nfc.uid_hash);
+  var cl=document.createElement('span');cl.className='meta';cl.textContent=cap.length?cap.join(' | '):'%MACRO_NONE%';
+  row(r('macros_last')[0],r('macros_last')[1],cl);
+  var rb=document.createElement('button');rb.className='btn';rb.textContent='↻ '+r('macros_reload')[0];
+  rb.onclick=function(){af('/__app/macros_reload').then(function(res){return res.json()}).then(function(d){MC=d;draw()})};
+  row(r('macros_reload')[0],r('macros_reload')[1],rb);
+ }
 }
-function open_(){af('/__app/prefs').then(function(r){return r.json()}).then(function(d){P=d.prefs;draw();document.getElementById('pp').classList.add('on')})}
+function open_(){Promise.all([
+ af('/__app/prefs').then(function(r){return r.json()}),
+ af('/__app/bridge').then(function(r){return r.json()}).catch(function(){return null}),
+ af('/__app/macros').then(function(r){return r.json()}).catch(function(){return null})
+]).then(function(all){P=all[0].prefs;M=all[1];MC=all[2];ME='';draw();document.getElementById('pp').classList.add('on')})}
 document.getElementById('pb2').onclick=open_;
 document.getElementById('ppc').onclick=function(){document.getElementById('pp').classList.remove('on')};
 document.getElementById('ppt').onclick=function(){af('/__app/test_popup')};
@@ -858,6 +479,19 @@ class App:
         self.quitting = False
         self.hq_style = "denko"        # TENGEN theme (st.theme): denko / kurenai; popups and widget follow it
         self.ev_t = 0.0                # time of the last stick event
+        self._place = ""
+        self.focus_mode = bool(self.engine.prefs.get("quiet"))
+        self.bridge = HomeAssistantBridge(cfg=self.cfg.get("mqtt"), log_fn=log)
+        if self.bridge.enabled:
+            self.bridge.start()
+        self.macros = MacroEngine(
+            path=os.path.join(APPDIR, "macros.json"),
+            on_media_key=self._macro_media_key,
+            on_focus_toggle=self._macro_focus_toggle,
+            log_fn=log,
+        )
+        self.macros.ensure_file()
+        self._macro_lock = threading.Lock()
         link.on_event = self.on_stick_event
         self.window = None
         self.html = None
@@ -887,6 +521,7 @@ class App:
                "%TOKEN%": self.token,
                "%PP_BTN%": self.t("pp_btn"), "%PP_H%": self.t("pp_h"), "%PP_HINT%": self.t("pp_hint"),
                "%PP_TEST%": self.t("pp_test"), "%PP_DONE%": self.t("pp_done"),
+               "%MACRO_NONE%": self.t("macro_none").replace("'", "\\'"),
                "%PP_TX%": json.dumps(PP_TX[self.lang], ensure_ascii=False).replace("</", "<\\/")}
         h = LAUNCHER
         for k, v in rep.items():
@@ -943,23 +578,127 @@ class App:
         finally:
             self.busy = False
 
-    # ---------- alerts, widget, tray ----------
+    # ---------- alerts, widget, tray, bridge, macros ----------
+    def _macro_media_key(self, key_name):
+        pm.press(key_name)
+
+    def _macro_focus_toggle(self):
+        with self.eng_lock:
+            self.focus_mode = not bool(self.focus_mode)
+            on = self.focus_mode
+            p = dict(self.engine.prefs)
+            p["quiet"] = on
+            self.engine.set_prefs(p)
+            self.cfg["alerts"] = self.engine.prefs
+        cfg_save(self.cfg)
+        self.show_note({
+            "kind": "macro",
+            "kj": "集中" if on else "解除",
+            "title": "FOCUS MODE ON" if on else "FOCUS MODE OFF",
+            "text": self.t("focus_on" if on else "focus_off"),
+            "sev": "info",
+        })
+        return on
+
+    def _run_macro_event(self, ev, data):
+        with self._macro_lock:
+            res = self.macros.handle(ev, data)
+        for item in res:
+            if not item.get("ok"):
+                log("макрос ошибка:", item.get("rule_id"), item.get("error"))
+                if item.get("error") == "cloud_blocked":
+                    self.show_note({
+                        "kind": "macro",
+                        "kj": "遮断",
+                        "title": "MACRO BLOCKED",
+                        "text": "%s · LAN only" % item.get("name", ""),
+                        "sev": "alert",
+                    })
+            else:
+                log("макрос выполнен:", item.get("rule_id"), item.get("action_type"), item.get("detail"))
+                if item.get("action_type") != "focus_mode_toggle":
+                    self.show_note({
+                        "kind": "macro",
+                        "kj": "連動",
+                        "title": "MACRO EXECUTED",
+                        "text": "%s (%s)" % (item.get("name", ""), item.get("detail") or item.get("action_type")),
+                        "sev": "info",
+                    })
+
+    def bridge_json(self):
+        st = self.bridge.status()
+        st["password"] = self.bridge.config.get("password", "")
+        return json.dumps(st, ensure_ascii=False)
+
+    def set_mqtt_pref(self, k, v):
+        cfg = self.bridge.config
+        if k not in MQTT_DEF:
+            return False, "unknown_key"
+        cfg[k] = v
+        try:
+            self.bridge.configure(cfg)
+        except ValueError:
+            return False, self.t("mqtt_bad_host")
+        saved = dict(self.bridge.config)
+        self.cfg["mqtt"] = saved
+        cfg_save(self.cfg)
+        self.apply_prefs()
+        return True, ""
+
+    def macros_json(self):
+        return json.dumps(self.macros.summary(), ensure_ascii=False)
+
+    def reload_macros(self):
+        with self._macro_lock:
+            self.macros.load()
+        self.apply_prefs()
+        return self.macros.summary()
+
+    def _ble_to_bridge(self):
+        if not self.bridge.enabled:
+            return
+        try:
+            if self.mode_on == "usb" and self.link.connected():
+                js = self.link.api("/api/ble", timeout=3)
+            elif self.mode_on == "wifi":
+                with urllib.request.urlopen("http://192.168.4.1/api/ble", timeout=3) as r:
+                    js = r.read().decode("utf-8")
+            else:
+                return
+            data = json.loads(js)
+            if isinstance(data, dict):
+                self.bridge.feed("ble_api", data)
+        except Exception:
+            pass
+
     def on_stick_event(self, ev, js):
+        parsed = None
+        if ev != "_link" and isinstance(js, str) and js.startswith("{"):
+            try:
+                parsed = json.loads(js)
+            except Exception:
+                parsed = None
         with self.eng_lock:
             if ev == "_link":
                 self.engine.link(js == "true")
                 return
             self.ev_t = time.time()
-            if ev == "st":                                   # device theme: popup and widget style
-                try:
-                    th = json.loads(js).get("theme")
-                except Exception:
-                    th = None
+            if ev == "st" and isinstance(parsed, dict):     # device theme: popup and widget style
+                th = parsed.get("theme")
                 if th in ("denko", "kurenai") and th != self.hq_style:
                     self.hq_style = th
                     if self.widget:
                         threading.Thread(target=self.widget.apply_style, daemon=True).start()
+            elif ev == "intel" and isinstance(parsed, dict):
+                pn = parsed.get("placeName")
+                if isinstance(pn, str):
+                    self._place = pn
             self.engine.feed_raw(ev, js)
+        if isinstance(parsed, dict):
+            if self.bridge.enabled and ev in ("ble", "sens", "wx", "intel", "ir", "nfc"):
+                self.bridge.feed(ev, parsed)
+            if ev in ("ir", "nfc"):
+                threading.Thread(target=self._run_macro_event, args=(ev, parsed), daemon=True).start()
 
     def on_sse_link(self, ok):
         with self.eng_lock:
@@ -967,7 +706,8 @@ class App:
 
     def need_events(self):
         p = self.engine.prefs
-        return bool(p.get("popups") or p.get("widget"))
+        ir_m, nfc_m = self.macros.has_enabled_triggers()
+        return bool(p.get("popups") or p.get("widget") or self.bridge.enabled or ir_m or nfc_m)
 
     def apply_prefs(self):
         """Turn on/off what alerts need, for the current mode and settings."""
@@ -1008,6 +748,8 @@ class App:
                 p["kinds"] = kk
             else:
                 p[k] = v
+                if k == "quiet":
+                    self.focus_mode = bool(v)
             self.engine.set_prefs(p)
             self.cfg["alerts"] = self.engine.prefs
         cfg_save(self.cfg)
@@ -1037,6 +779,10 @@ class App:
 
     def quit(self):
         self.quitting = True
+        try:
+            self.bridge.stop()
+        except Exception:
+            pass
         if self.tray:
             self.tray.stop()
         try:
@@ -1067,20 +813,28 @@ class App:
         """5 times a second: show ready popups, update the widget; every 30 s fetch alert settings from TENGEN.
         Popup style follows the device theme (st event)."""
         last_cfg = 0.0
+        last_ble = 0.0
         while not self.quitting:
             time.sleep(0.2)
             now = time.time()
             if self.need_events() and now - last_cfg > 30:
                 last_cfg = now
                 threading.Thread(target=self._settings_from_stick, daemon=True).start()
+            if self.bridge.enabled and now - last_ble > 10:
+                last_ble = now
+                threading.Thread(target=self._ble_to_bridge, daemon=True).start()
             if self.mode_on == "usb":
                 self.on_stick_event("_link", "true" if (self.link.connected() and now - self.ev_t < 8) else "false")
             with self.eng_lock:
                 notes = self.engine.pop()
                 snap = self.engine.snapshot() if (self.widget and self.widget.shown) else None
+                place = self._place
+                focus = self.focus_mode
             for n in notes:
                 self.show_note(n)
             if snap is not None:
+                snap["place"] = place
+                snap["focus"] = bool(focus)
                 self.widget.update(snap)
 
     def show_note(self, n):
@@ -1174,8 +928,54 @@ def make_handler(app):
                 app.show_note({"kind": "new", "kj": "接近警告", "title": "TEST · NEW DEVICE NEARBY",
                                "text": app.t("test_text"), "sev": "alert"})
                 self._send('{"ok":true}')
+            elif p == "/__app/bridge":
+                self._send(app.bridge_json())
+            elif p == "/__app/bridge_set":
+                k = q.get("k", [""])[0]
+                try:
+                    v = json.loads(q.get("v", ["null"])[0])
+                except Exception:
+                    v = q.get("v", [""])[0]
+                ok, err = app.set_mqtt_pref(k, v) if k else (False, "missing_key")
+                if ok:
+                    self._send(json.dumps({"ok": True, "bridge": json.loads(app.bridge_json())}, ensure_ascii=False))
+                else:
+                    self._send(json.dumps({"ok": False, "err": err, "bridge": json.loads(app.bridge_json())},
+                                          ensure_ascii=False), code=400)
+            elif p == "/__app/macros":
+                self._send(app.macros_json())
+            elif p == "/__app/macros_reload":
+                self._send(json.dumps(app.reload_macros(), ensure_ascii=False))
             else:
                 self._send('{"ok":false}', code=404)
+
+        def do_POST(self):
+            u = urllib.parse.urlparse(self.path)
+            p = u.path
+            if not p.startswith("/__app/") or not self._auth_ok(p):
+                self._send('{"ok":false,"err":"forbidden"}', code=403)
+                return
+            if p == "/__app/audit/save":
+                try:
+                    ln = int(self.headers.get("Content-Length") or 0)
+                except Exception:
+                    ln = 0
+                if ln <= 0 or ln > audit_mod.MAX_REPORT_BYTES + 4096:
+                    self._send('{"ok":false,"err":"bad_length"}', code=413)
+                    return
+                try:
+                    body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                    kind = body.get("kind", "html")
+                    if kind not in ("html", "json"):
+                        self._send('{"ok":false,"err":"bad_kind"}', code=400)
+                        return
+                    ext = ".json" if kind == "json" else ".html"
+                    saved = audit_mod.save_report(os.path.join(APPDIR, "audits"), body.get("filename", ""), body.get("content", ""), default_ext=ext)
+                    self._send(json.dumps({"ok": True, "path": saved}, ensure_ascii=False))
+                except Exception as e:
+                    self._send(json.dumps({"ok": False, "err": str(e)}, ensure_ascii=False), code=400)
+                return
+            self._send('{"ok":false}', code=404)
 
     return H
 
@@ -1205,7 +1005,7 @@ def main():
     if os.environ.get("TENGEN_SELFTEST"):
         # CI: check PyInstaller packed everything (window, its engine, monitor, alerts) without starting the UI;
         # on a headless box Chromium has no GPU and crashes through no fault of ours.
-        import overlay_html, events                     # noqa: F401
+        import overlay_html, events, bridge, macros, audit     # noqa: F401
         if sys.platform.startswith("linux"):
             import webview.platforms.qt                 # noqa: F401  (window engine on Linux: Qt WebEngine)
         print("selftest OK: webview + window engine + modules import", flush=True)
@@ -1218,8 +1018,8 @@ def main():
     if not overlay.single_instance(PORT):
         log("уже запущено — показал окно первой копии")
         return
-    link = Link()
-    Monitor(link)
+    link = Link(log_fn=log)
+    Monitor(link, log_fn=log)
     app = App(link)
     serve(app)
     pr = app.engine.prefs

@@ -29,7 +29,7 @@ void displayBegin() {
 bool g_fastFrame = false;
 
 void macStr(const uint8_t* m, char* out) {   // m = least significant byte first
-  sprintf(out, "%02X:%02X:%02X:%02X:%02X:%02X", m[5], m[4], m[3], m[2], m[1], m[0]);
+  snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X", m[5], m[4], m[3], m[2], m[1], m[0]);
 }
 
 // shorten to px width (font), appending ".."
@@ -169,6 +169,17 @@ void iconWifi(int x, int y, uint16_t c, uint16_t bg) {
     spr.drawArc(x, cy, r, r - 5, 135, 225, c, bg, true);   // arcs facing up
   }
   spr.fillSmoothCircle(x, cy - 1, 4, c, bg);
+}
+void iconRepeater(int x, int y, uint16_t c, uint16_t bg) {
+  // relay node with opposing left/right 2.4 GHz waves
+  spr.fillSmoothCircle(x, y, 5, c, bg);
+  for (int i = 0; i < 2; i++) {
+    int r = 11 + i * 8;
+    spr.drawArc(x, y, r, r - 3, 225, 315, c, bg, true);    // waves left
+    spr.drawArc(x, y, r, r - 3, 45, 135, c, bg, true);     // waves right
+  }
+  spr.drawWideLine(x - 10, y + 15, x + 10, y + 15, 2.5f, c, bg);
+  spr.drawWideLine(x, y + 5, x, y + 15, 2.5f, c, bg);
 }
 void iconGear(int x, int y, uint16_t c, uint16_t bg) {
   for (int i = 0; i < 8; i++) {

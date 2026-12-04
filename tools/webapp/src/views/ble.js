@@ -382,8 +382,8 @@ BU.card = (g, p, e, u, W, H, top) => {
   g.font = `600 ${u * 1.18}px ${T.FC}`; T.txt(g, T.fit(g, BU.label(e).toUpperCase(), bw - u * 3.7), bx + u, by + u * 1.7, u * 1.18, T.C.hot, 'c');
   const az = Math.round(((BU.ang(e.id) * 180 / Math.PI) % 360 + 360) % 360);
   g.font = `${u * 0.72}px ${T.FM}`;
-  T.txt(g, T.fit(g, ((e.vend || '—') + ' · ≈' + BU.dist(e.rs, e.tx) + 'M · ' + String(az).padStart(3, '0') + '°').toUpperCase(), bw - u * 3.7), bx + u, by + u * 2.8, u * 0.72, al ? T.C.alert : T.C.label);
-  T.bigNum(g, Math.round(e.rs), bx + u, by + u * 5.75, u * 2.85, al ? T.C.alert : T.heat(0.4 + 0.6 * sg), 'DBM');
+  T.txt(g, T.fit(g, ((e.vend || '—') + ' · ' + T.t('ble.dist_m_short', { d: BU.dist(e.rs, e.tx) }) + ' · ' + String(az).padStart(3, '0') + '°').toUpperCase(), bw - u * 3.7), bx + u, by + u * 2.8, u * 0.72, al ? T.C.alert : T.C.label);
+  T.bigNum(g, Math.round(e.rs), bx + u, by + u * 5.75, u * 2.85, al ? T.C.alert : T.heat(0.4 + 0.6 * sg), T.tr('DBM'));
   T.spark(g, bx + u * 7.7, by + u * 3.65, bw - u * 8.7, u * 2.15, e.hist.slice(-40), -100, -35, acCol);
   if (extra) {
     g.font = `${u * 0.72}px ${T.FM}`;
@@ -413,12 +413,12 @@ BU.sticky = () => ({
 BU.rows = (g, x, y, w, h, u, rowH, list, sel, dt, cols = {}) => {
   const fs = rowH * 0.40, wide = !!cols.more;
   T.txt(g, 'T', x + u * 0.35, y + u * 0.78, u * 0.66, T.C.dim);
-  T.txt(g, 'DESIGNATION', x + rowH * 1.04, y + u * 0.78, u * 0.66, T.C.dim);
+  T.txt(g, T.tr('DESIGNATION'), x + rowH * 1.04, y + u * 0.78, u * 0.66, T.C.dim);
   if (wide) {
-    T.txt(g, 'DIST', x + w * 0.46, y + u * 0.78, u * 0.66, T.C.dim);
-    T.txt(g, 'TRACE', x + w * 0.56, y + u * 0.78, u * 0.66, T.C.dim);
+    T.txt(g, T.tr('DIST'), x + w * 0.46, y + u * 0.78, u * 0.66, T.C.dim);
+    T.txt(g, T.tr('TRACE'), x + w * 0.56, y + u * 0.78, u * 0.66, T.C.dim);
   }
-  T.txt(g, 'DBM', x + w - u * 0.35, y + u * 0.78, u * 0.66, T.C.dim, 'm', 'right');
+  T.txt(g, T.tr('DBM'), x + w - u * 0.35, y + u * 0.78, u * 0.66, T.C.dim, 'm', 'right');
   g.fillStyle = `rgba(${T.RGB.acc},.25)`; g.fillRect(x, y + u * 1.08, w, 1);
 
   const y0 = y + u * 1.35;
@@ -443,11 +443,11 @@ BU.rows = (g, x, y, w, h, u, rowH, list, sel, dt, cols = {}) => {
     T.txt(g, T.fit(g, BU.label(e).toUpperCase(), nameW), x + rowH * 1.04, cy + rowH * 0.44, fs, on ? T.C.hot : (al ? T.C.alert : T.C.label), 'c');
     g.font = `${fs * 0.74}px ${T.FM}`;
     const intel = BU.intelLine(e);
-    const subTxt = (e.vend || '—') + (wide ? '' : ' · ≈' + BU.dist(e.rs, e.tx) + 'M') + (intel ? ' · ' + intel : (tr ? ' · TRACKER' : ''));
+    const subTxt = (e.vend || '—') + (wide ? '' : ' · ' + T.t('ble.dist_m_short', { d: BU.dist(e.rs, e.tx) })) + (intel ? ' · ' + intel : (tr ? ' · ' + T.tr('TRACKER') : ''));
     T.txt(g, T.fit(g, subTxt.toUpperCase(), nameW), x + rowH * 1.04, cy + rowH * 0.81, fs * 0.74, al ? T.C.alert : (intel ? T.C.acc : T.C.dim));
 
     if (wide) {
-      T.txt(g, '≈' + BU.dist(e.rs, e.tx) + 'M', x + w * 0.46, cy + rowH * 0.46, fs * 0.82, T.C.hot, 't');
+      T.txt(g, T.t('ble.dist_m_short', { d: BU.dist(e.rs, e.tx) }), x + w * 0.46, cy + rowH * 0.46, fs * 0.82, T.C.hot, 't');
       T.txt(g, T.ago(e.age || 0), x + w * 0.46, cy + rowH * 0.81, fs * 0.68, T.C.dim);
       if (e.hist && e.hist.length > 1) {
         T.spark(g, x + w * 0.56, cy + rowH * 0.20, w * 0.13, rowH * 0.58, e.hist.slice(-28), -100, -35, al ? T.C.alert : T.C.acc);
@@ -535,14 +535,15 @@ T.views.push({
 
     const list = BU.list(), trk = list.some(e => BU.tr(e) || ((e.flags || 0) & 4));
     const actCnt = list.filter(e => (e.flags || 0) & 1).length;
-    this.hud(g, w, h, u, m, y0, 'Scope · depth', `${list.length} devices · ${actCnt} active · cam ${Math.round(((c.yaw * 180 / Math.PI) % 360 + 360) % 360)}°${trk ? ' · tracker!' : ''}`);
+    const deg = Math.round(((c.yaw * 180 / Math.PI) % 360 + 360) % 360);
+    this.hud(g, w, h, u, m, y0, 'Scope · depth', T.t(trk ? 'ble.scope_status_trk' : 'ble.scope_status', { n: list.length, act: actCnt, deg }));
 
     const lst = this.sticky.get(list, performance.now(), false);
     if (!portrait) {
       const lw = w * 0.285, lx = w - m - lw, ly = y0 + u * 4.1, lh = Math.min(h - ly - u * 3.6, u * 2.35 * 12 + u * 3.2);
       BU.cutPlate(g, lx, ly, lw, lh, u * 0.9, `rgba(${T.RGB.panel},.32)`, trk ? `rgba(${T.RGB.alert},.5)` : `rgba(${T.RGB.acc},.38)`, 1.2);
       g.fillStyle = trk ? T.C.alert : T.C.acc; g.fillRect(lx + u * 0.9, ly, lw * 0.34, 2);
-      T.txt(g, '// LIVE CONTACTS', lx + u * 0.75, ly + u * 1.15, u * 0.76, trk ? T.C.alert : T.C.acc, 't');
+      T.txt(g, T.tr('// LIVE CONTACTS'), lx + u * 0.75, ly + u * 1.15, u * 0.76, trk ? T.C.alert : T.C.acc, 't');
       T.drawSealChar(g, lx + lw - u * 2.1, ly + u * 0.35, u * 1.45, trk ? '警' : list.length > 8 ? '活' : '眼', trk ? T.C.alert : T.C.acc, trk);
       BU.rows(g, lx + u * 0.55, ly + u * 1.75, lw - u * 1.1, lh - u * 2.3, u, u * 2.3, lst, this.sel, dt);
     } else {
@@ -558,7 +559,7 @@ T.views.push({
   devices(g, w, h, u, m, y0, portrait, dt, t) {
     const now = performance.now(), list = BU.list(), lst = this.sticky.get(list, now, this.sel != null);
     const trk = list.some(e => BU.tr(e) || ((e.flags || 0) & 4));
-    this.hud(g, w, h, u, m, y0, 'Devices', `${S.ble ? S.ble.n : 0} devices · ${S.ble ? S.ble.m : 0} addresses${trk ? ' · alert!' : ''}`);
+    this.hud(g, w, h, u, m, y0, 'Devices', T.t(trk ? 'ble.dev_status_al' : 'ble.dev_status', { n: S.ble ? S.ble.n : 0, m: S.ble ? S.ble.m : 0 }));
     const top = y0 + u * 4.1, bot = h - u * 3;
     const tx = m, tw = portrait ? w - 2 * m : w * 0.57 - m, th = portrait ? (bot - top) * 0.53 : bot - top;
     BU.cutPlate(g, tx, top, tw, th, u * 0.95, `rgba(${T.RGB.panel},.28)`, `rgba(${T.RGB.acc},.34)`, 1.2);
@@ -581,7 +582,7 @@ T.views.push({
   summary(g, x, y, w, h, u, list, t) {
     const p = u * 1.15, trk = list.some(e => BU.tr(e) || ((e.flags || 0) & 4));
     let cy = y + p;
-    T.txt(g, '// ETHER SANCTUARY', x + p, cy + u * 0.9, u * 1.0, trk ? T.C.alert : T.C.acc, 't');
+    T.txt(g, T.tr('// ETHER SANCTUARY'), x + p, cy + u * 0.9, u * 1.0, trk ? T.C.alert : T.C.acc, 't');
     T.drawSealChar(g, x + w - p - u * 1.85, cy - u * 0.1, u * 1.85, trk ? '警' : list.length > 8 ? '活' : '静', trk ? T.C.alert : T.C.acc, trk);
     cy += u * 2.1;
 
@@ -600,10 +601,10 @@ T.views.push({
     const roseH = Math.min(u * 10.2, h * 0.32), R = Math.min(roseH * 0.44, w * 0.22);
     const rx = x + w - p - R - u * 0.5, ry = cy + roseH * 0.5;
     // Left metrics next to the mandala
-    T.bigNum(g, list.length, x + p, cy + u * 3.4, u * 4.2, T.C.hot, 'DEVICES');
-    const nearStr = bestE ? `≈ ${BU.dist(bestE.rs, bestE.tx)}M (${Math.round(bestE.rs)} DBM)` : '—';
-    T.txt(g, 'CLOSEST · ' + nearStr, x + p, cy + u * 4.75, u * 0.72, T.C.acc);
-    T.txt(g, `${actCnt} ${T.tr('ACTIVE')}  ·  ${movCnt} ${T.tr('MOVING')}`, x + p, cy + u * 5.85, u * 0.72, T.C.label);
+    T.bigNum(g, list.length, x + p, cy + u * 3.4, u * 4.2, T.C.hot, T.tr('DEVICES'));
+    const nearStr = bestE ? `${T.t('ble.dist_m', { d: BU.dist(bestE.rs, bestE.tx) })} (${Math.round(bestE.rs)} ${T.tr('DBM')})` : '—';
+    T.txt(g, T.t('ble.closest', { s: nearStr }), x + p, cy + u * 4.75, u * 0.72, T.C.acc);
+    T.txt(g, T.t('ble.act_mov', { a: actCnt, m: movCnt }), x + p, cy + u * 5.85, u * 0.72, T.C.label);
 
     // Draw 8-spoke Zen Dharma / AT-Field Mandala Rose
     if (R > u * 2.2) {
@@ -640,7 +641,7 @@ T.views.push({
     cy += Math.max(roseH, u * 6.8) + u * 0.5;
 
     // 3-minute crowd density sparkline
-    T.txt(g, '// CROWD DENSITY · 3 MIN', x + p, cy + u * 0.7, u * 0.70, T.C.dim); cy += u * 1.05;
+    T.txt(g, T.tr('// CROWD DENSITY · 3 MIN'), x + p, cy + u * 0.7, u * 0.70, T.C.dim); cy += u * 1.05;
     const sh = Math.min(u * 4.4, h * 0.18);
     g.fillStyle = `rgba(${T.RGB.bg},.45)`; g.fillRect(x + p, cy, w - 2 * p, sh);
     T.brackets(g, x + p, cy, w - 2 * p, sh, u * 0.45, `rgba(${T.RGB.acc},.45)`, 1);
@@ -654,7 +655,7 @@ T.views.push({
       if (cy + u * 1.65 > y + h - p * 0.7) break;
       const tr = tp === 'tracker';
       T.glyph(g, x + p, cy, u * 1.28, BU.G[tp] || tp[0].toUpperCase(), tr ? T.C.alert : T.C.acc);
-      T.txt(g, tp.toUpperCase(), x + p + u * 1.85, cy + u * 0.98, u * 0.78, tr ? T.C.alert : T.C.label);
+      T.txt(g, T.tr(tp).toUpperCase(), x + p + u * 1.85, cy + u * 0.98, u * 0.78, tr ? T.C.alert : T.C.label);
       T.segBar(g, x + w * 0.44, cy + u * 0.42, w * 0.39, u * 0.4, n / mx, 12, false, tr);
       T.txt(g, n, x + w - p, cy + u * 1.02, u * 1.05, tr ? T.C.alert : T.C.hot, 't', 'right');
       cy += u * 1.68;
@@ -667,13 +668,13 @@ T.views.push({
     const sg = T.pct(e.rs), d = this.info, ac = al ? T.C.alert : T.C.acc;
     let cy = y + p;
 
-    T.txt(g, '// TARGET DOSSIER', x + p, cy + u * 0.9, u * 1.0, ac, 't');
-    T.txt(g, '‹ ALL', x + w - p, cy + u * 0.9, u * 0.88, T.C.label, 'm', 'right');
+    T.txt(g, T.tr('// TARGET DOSSIER'), x + p, cy + u * 0.9, u * 1.0, ac, 't');
+    T.txt(g, T.tr('‹ ALL'), x + w - p, cy + u * 0.9, u * 0.88, T.C.label, 'm', 'right');
     T.hits.rect(x + w - p - u * 4.5, cy - u * 0.4, u * 5, u * 2, { k: 'back' });
     {
       const bw = u * 5.5, bx = x + w - p - u * 4.8 - bw - u * 0.6, by = cy - u * 0.32;
       BU.cutPlate(g, bx, by, bw, u * 1.68, u * 0.38, `rgba(${T.RGB.acc},.12)`, ac, 1);
-      T.txt(g, e.label ? 'RENAME' : 'NAME', bx + bw / 2, by + u * 1.14, u * 0.78, T.C.hot, 'm', 'center');
+      T.txt(g, T.tr(e.label ? 'RENAME' : 'NAME'), bx + bw / 2, by + u * 1.14, u * 0.78, T.C.hot, 'm', 'center');
       T.hits.rect(bx - u * 0.3, by - u * 0.3, bw + u * 0.6, u * 2.3, { k: 'name' });
     }
     cy += u * 2.3;
@@ -684,7 +685,7 @@ T.views.push({
     T.txt(g, T.fit(g, BU.label(e).toUpperCase(), w - 2 * p - u * 2.6), x + p, cy + u * 1.25, u * 1.65, al ? T.C.alert : T.C.hot, 'c');
     cy += u * 1.95;
     g.font = `${u * 0.82}px ${T.FM}`;
-    T.txt(g, T.fit(g, ((e.vend || '—') + ' · ' + (e.type || '') + (tr ? ' · TRACKER' : '')).toUpperCase(), w - 2 * p - u * 2.6), x + p, cy + u * 0.55, u * 0.82, al ? T.C.alert : T.C.label);
+    T.txt(g, T.fit(g, ((e.vend || '—') + ' · ' + T.tr(e.type || '') + (tr ? ' · ' + T.tr('TRACKER') : '')).toUpperCase(), w - 2 * p - u * 2.6), x + p, cy + u * 0.55, u * 0.82, al ? T.C.alert : T.C.label);
     cy += u * 1.3;
 
     const intel = BU.intelLine(e);
@@ -705,17 +706,17 @@ T.views.push({
     g.strokeStyle = `rgba(${al ? T.RGB.alert : T.RGB.acc},.48)`; g.lineWidth = 1.1;
     g.beginPath(); g.arc(dcx, dcy, R + u * 0.42, -t * 0.35, -t * 0.35 + T.TAU * 0.72); g.stroke();
     T.txt(g, Math.round(e.rs), dcx, dcy + u * 0.35, u * 1.55, al ? T.C.alert : T.C.hot, 't', 'center');
-    T.txt(g, 'DBM', dcx, dcy + u * 1.32, u * 0.58, T.C.dim, 'm', 'center');
+    T.txt(g, T.tr('DBM'), dcx, dcy + u * 1.32, u * 0.58, T.C.dim, 'm', 'center');
     g.restore();
 
     const rx = dcx + R + u * 1.2;
-    T.txt(g, 'EST. RANGE', rx, cy + u * 1.05, u * 0.68, T.C.dim);
-    T.txt(g, '≈ ' + BU.dist(e.rs, e.tx) + ' M', rx, cy + u * 3.0, u * 2.15, T.C.hot, 't');
+    T.txt(g, T.tr('EST. RANGE'), rx, cy + u * 1.05, u * 0.68, T.C.dim);
+    T.txt(g, T.t('ble.dist_m', { d: BU.dist(e.rs, e.tx) }), rx, cy + u * 3.0, u * 2.15, T.C.hot, 't');
     T.segBar(g, rx, cy + u * 3.85, Math.max(u * 4, x + w - p - rx), u * 0.46, sg, 14, true, al);
     cy += dialH + u * 0.65;
 
     // 2-minute RSSI oscillogram with grid & brackets
-    T.txt(g, '// RSSI OSCILLOGRAM · 2 MIN', x + p, cy + u * 0.68, u * 0.68, T.C.dim); cy += u * 1.0;
+    T.txt(g, T.tr('// RSSI OSCILLOGRAM · 2 MIN'), x + p, cy + u * 0.68, u * 0.68, T.C.dim); cy += u * 1.0;
     const sh = T.clamp(h * 0.14, u * 2.5, u * 4.8);
     g.fillStyle = `rgba(${T.RGB.bg},.48)`; g.fillRect(x + p, cy, w - 2 * p, sh);
     g.strokeStyle = `rgba(${T.RGB.line},.65)`; g.lineWidth = 1;
@@ -760,7 +761,7 @@ T.views.push({
     for (const [k, v] of kv) {
       if (cy + u * 1.38 > y + h - p * 0.6) break;
       g.fillStyle = `rgba(${T.RGB.line},.42)`; g.fillRect(x + p, cy + u * 1.15, w - 2 * p, 1);
-      T.txt(g, k, x + p, cy + u * 0.88, u * 0.76, T.C.dim);
+      T.txt(g, T.tr(k), x + p, cy + u * 0.88, u * 0.76, T.C.dim);
       g.font = `500 ${u * 0.78}px ${T.FC}`;
       T.txt(g, T.fit(g, String(v).toUpperCase(), w * 0.56), x + w - p, cy + u * 0.88, u * 0.78, k === 'STATUS' && sep ? T.C.alert : T.C.hot, 'c', 'right');
       cy += u * 1.38;

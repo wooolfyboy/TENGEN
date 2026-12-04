@@ -1,16 +1,24 @@
 """
-Build a one-file flasher: an HTML page with the firmware (tengen_full_0x0.bin) and the esptool-js
-library embedded. Everything is written except the settings area (NVS, 0x9000..0xE000), so device
-settings survive. Open in Chrome/Edge, press Install, done: no addresses, no files.
+Build a one-file flasher: an HTML page with the firmware (tengen_full_0x0.bin) and optional
+WebUI LittleFS partition image (tengen_webui.bin) plus esptool-js embedded.
+Everything is written except the settings area (NVS, 0x9000..0xE000) and storage (0xA10000..0xEF0000),
+so device settings and Black Box / Intel archives survive.
+Open in Chrome/Edge, press Install, done: no addresses, no files.
 
-    python tools/flasher/make_flasher.py <full_0x0.bin> <out.html> <version>
+    python tools/flasher/make_flasher.py <full_0x0.bin> <out.html> <version> [--webui <webui.bin>]
 
 The page is bilingual (EN / RU): chosen by browser language, with a switch at the top.
 """
-import base64, datetime, html as htmlmod, json, os, re, sys
+import argparse, base64, datetime, gzip, html as htmlmod, json, os, re, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
-fw_path, out_path, version = sys.argv[1], sys.argv[2], sys.argv[3]
+ap = argparse.ArgumentParser()
+ap.add_argument("fw_path")
+ap.add_argument("out_path")
+ap.add_argument("version")
+ap.add_argument("--webui", default="", help="Optional 1 MB LittleFS webui.bin (flashed at 0xEF0000)")
+args = ap.parse_args()
+fw_path, out_path, version, webui_path = args.fw_path, args.out_path, args.version, args.webui
 
 # page texts. h_* keys may contain <b>; the others are plain text for JS
 TEXT = {
@@ -74,6 +82,13 @@ fw = open(fw_path, "rb").read()
 if fw[0] != 0xE9 or fw[0x8000:0x8002] != b"\xaa\x50":
     sys.exit("not a full 0x0 image (bootloader + partition table expected)")
 
+fw_gz = gzip.compress(fw, compresslevel=9, mtime=0)
+webui_gz_b64 = ""
+if webui_path:
+    wui = open(webui_path, "rb").read()
+    webui_gz = gzip.compress(wui, compresslevel=9, mtime=0)
+    webui_gz_b64 = base64.b64encode(webui_gz).decode()
+
 built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
 page = open(os.path.join(here, "flasher_template.html"), encoding="utf-8").read()
 js = {}
@@ -88,6 +103,9 @@ page = page.replace("__VER__", htmlmod.escape(version)).replace("__JS_TEXT__", j
 if "{{" in page or "__FONTS__" in page or "__VER__" in page or "__JS_TEXT__" in page:
     sys.exit("flasher template: unfilled placeholder")
 html = (page.replace("__ESPTOOL__", bundle)
-            .replace("__FIRMWARE_B64__", base64.b64encode(fw).decode()))
+            .replace("__FIRMWARE_GZ_B64__", base64.b64encode(fw_gz).decode())
+            .replace("__WEBUI_GZ_B64__", webui_gz_b64))
 open(out_path, "w", encoding="utf-8").write(html)
-print("%s [en+ru]: %.1f MB (firmware %.2f MB)" % (out_path, len(html) / 1048576, len(fw) / 1048576))
+print("%s [en+ru]: %.2f MB (firmware %.2f MB gz %.2f MB%s)" % (
+    out_path, len(html) / 1048576, len(fw) / 1048576, len(fw_gz) / 1048576,
+    (", webui gz %.2f MB" % (len(webui_gz_b64) * 3 / 4 / 1048576)) if webui_gz_b64 else ""))

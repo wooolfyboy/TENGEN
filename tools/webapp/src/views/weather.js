@@ -215,16 +215,21 @@
       T.txt(g, '// ' + nm[0], x0, y1 + u * 3.1, u * 3.6, d.cond === 'storm' ? T.C.alert : T.C.hot, 't');
       if (T.LANG === 'ru') T.txt(g, nm[1].toUpperCase(), x0 + u * 0.2, y1 + u * 4.8, u * 1.05, T.C.label, 'c');
       // readings
-      const rows = [['CLOUDS', d.ble + ' dev'], ['WIND', (d.turn | 0) + ' /min'], ['RAIN 433', (d.sub | 0) + ' /min' + (d.sub ? '  ' + Math.round(d.subPk) + ' dBm' : '')], ['THUNDER', Math.round(d.pk) + ' dBFS']];
+      const rows = [
+        ['CLOUDS', T.t('wx.clouds_dev', { n: d.ble })],
+        ['WIND', T.t('wx.per_min', { n: d.turn | 0 })],
+        ['RAIN 433', T.t('wx.per_min', { n: d.sub | 0 }) + (d.sub ? '  ' + Math.round(d.subPk) + ' ' + T.tr('dBm') : '')],
+        ['THUNDER', Math.round(d.pk) + ' ' + T.tr('dBFS')],
+      ];
       const ry = y1 + u * 7.6;
       // backing so readings stay legible over clouds and rain; big digits like a weather station
       T.panel(g, x0 - u * 0.8, ry - u * 1.5, u * 22, u * 9.8, u * 0.6, `rgba(${T.RGB.bg},.62)`, `rgba(${T.RGB.acc},.25)`);
-      rows.forEach(([k, v], i) => { T.txt(g, k, x0, ry + i * u * 2.3, u * 0.95, T.C.label); T.txt(g, v, x0 + u * 8, ry + i * u * 2.3 + u * 0.15, u * 1.55, T.C.hot, 't'); });
+      rows.forEach(([k, v], i) => { T.txt(g, T.tr(k), x0, ry + i * u * 2.3, u * 0.95, T.C.label); T.txt(g, v, x0 + u * 8, ry + i * u * 2.3 + u * 0.15, u * 1.55, T.C.hot, 't'); });
       // outside: real temperature from a 433 sensor (if heard within 10 min)
       if (d.temp != null) {
         const oy = ry + u * 9.3;
         T.panel(g, x0 - u * 0.8, oy, u * 22, u * 6.4, u * 0.6, `rgba(${T.RGB.bg},.62)`, `rgba(${T.RGB.acc},.25)`);
-        T.txt(g, 'OUTSIDE · 433', x0, oy + u * 1.7, u * 0.95, T.C.label);
+        T.txt(g, T.tr('OUTSIDE · 433'), x0, oy + u * 1.7, u * 0.95, T.C.label);
         T.bigNum(g, (d.temp > 0 ? '+' : '') + Number(d.temp).toFixed(1), x0, oy + u * 5.3, u * 3.6, T.C.hot, '°C');
         T.txt(g, (d.hum != null ? d.hum + '%' : ''), x0 + u * 13, oy + u * 3.6, u * 1.55, T.C.hot, 't');
         T.txt(g, String(d.tsrc || '').toUpperCase(), x0 + u * 13, oy + u * 5.1, u * 0.8, T.C.dim);
@@ -235,19 +240,19 @@
       for (let k = 0; k <= 10; k++) { const a = Math.PI * (0.8 + 1.4 * k / 10), l = k % 5 ? 0.88 : 0.8; g.strokeStyle = `rgba(${T.RGB.dim},.9)`; g.lineWidth = 1; g.beginPath(); g.moveTo(bx + Math.cos(a) * br * l, by + Math.sin(a) * br * l); g.lineTo(bx + Math.cos(a) * br * 0.96, by + Math.sin(a) * br * 0.96); g.stroke(); }
       const na = Math.PI * (0.8 + 1.4 * p);
       g.strokeStyle = T.C.hot; g.lineWidth = 2; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + Math.cos(na) * br * 0.82, by + Math.sin(na) * br * 0.82); g.stroke();
-      T.txt(g, 'STORM', bx - br * 0.95, by + br * 0.75, u * 0.62, T.C.dim, 'm', 'left'); T.txt(g, 'FAIR', bx + br * 0.95, by + br * 0.75, u * 0.62, T.C.dim, 'm', 'right');
+      T.txt(g, T.tr('STORM'), bx - br * 0.95, by + br * 0.75, u * 0.62, T.C.dim, 'm', 'left'); T.txt(g, T.tr('FAIR'), bx + br * 0.95, by + br * 0.75, u * 0.62, T.C.dim, 'm', 'right');
       const tr = s.trend, arrow = tr > 0.15 ? '▲ RISING' : tr < -0.15 ? '▼ FALLING' : '◆ STEADY';
-      T.txt(g, arrow, bx, by + br + u * 1.4, u * 0.8, tr < -0.15 ? T.C.alert : T.C.label, 'm', 'center');
+      T.txt(g, T.tr(arrow), bx, by + br + u * 1.4, u * 0.8, tr < -0.15 ? T.C.alert : T.C.label, 'm', 'center');
       // history: cloudiness - fill, rain - bars
       const hist = d.hist || [];
       if (hist.length > 1) {
         const hw = u * 14, hh = u * 3.2, hx = w - m - hw, hy = by + br + u * 2.8;
-        T.txt(g, 'LAST ' + hist.length + ' MIN', hx, hy - u * 0.4, u * 0.62, T.C.dim);
+        T.txt(g, T.t('wx.last_min', { n: hist.length }), hx, hy - u * 0.4, u * 0.62, T.C.dim);
         T.spark(g, hx, hy, hw, hh, hist.map(q => q[0]), 0, 1, T.C.acc);
         g.fillStyle = `rgba(${T.RGB.steel},.55)`;
         hist.forEach((q, i) => { if (q[1] > 0.02) { const bw = hw / hist.length; g.fillRect(hx + i * bw, hy + hh - q[1] * hh, Math.max(1, bw * 0.6), q[1] * hh); } });
       }
     };
-    return { status: (d.cond || '').toUpperCase() + ' · ' + d.ble + ' DEV', hint: 'radio weather · devices = clouds · 433 = rain · loud = thunder', right: 'updates every second', draw };
+    return { status: T.t('wx.status', { cond: T.tr((d.cond || '').toUpperCase()), n: d.ble }), hint: 'radio weather · devices = clouds · 433 = rain · loud = thunder', right: 'updates every second', draw };
   };
 })();

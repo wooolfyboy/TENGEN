@@ -25,4 +25,7 @@ void bleLocatorBoost(bool on);
 typedef void (*BleEntCb)(uint32_t id, float rssiF, uint8_t rawType, const char* typeStr, const char* vendor, const char* name, const char* label, int8_t txPwr, void* ctx);
 void bleForEachEnt(BleEntCb cb, void* ctx);
 
+typedef void (*BleIntelCb)(uint32_t entId, uint32_t sigHash, int8_t rssi, uint8_t rawType, bool labeled, const char* hint, void* ctx);
+void bleForEachIntel(BleIntelCb cb, void* ctx);
+
 extern const Section bleSection;

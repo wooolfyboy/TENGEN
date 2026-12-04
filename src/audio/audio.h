@@ -19,6 +19,7 @@ void audioWebTick(uint32_t now);
 void audioWebStop();
 void audioJson(String& out);
 void audioStreamJson(String& out);   // compact frame for the tablet (SSE stream)
+size_t audioStreamCbor(uint8_t* out, size_t cap);   // binary CBOR TEL_SND frame
 
 // laptop audio ("PA ..." lines over USB, parsed by pc.cpp)
 void audioPcFrame(float levelDb, int domHz, const uint8_t* bands32, const int8_t* wave64,

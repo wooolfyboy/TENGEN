@@ -10,6 +10,7 @@
 #include "core/display.h"
 
 uint8_t g_ccVersion = 0;
+static bool s_ccSleeping = true;
 static SPISettings g_ccSet(4000000, MSBFIRST, SPI_MODE0);
 static SPIClass* g_ccSpi = nullptr;
 
@@ -28,6 +29,8 @@ uint8_t ccStrobe(uint8_t s) {
   if (!ccSel()) { ccEnd(); return 0xFF; }
   uint8_t st = g_ccSpi->transfer(s);
   ccEnd();
+  if (s == 0x39) s_ccSleeping = true;
+  else if (s == 0x34 || s == 0x36) s_ccSleeping = false;
   return st;
 }
 void ccWrite(uint8_t a, uint8_t v) {
@@ -105,7 +108,10 @@ bool ccInit() {
 void ccSleep() {
   ccStrobe(0x36);                              // SIDLE
   ccStrobe(0x39);                              // SPWD: power down
+  s_ccSleeping = true;
 }
+
+bool ccIsSleeping() { return s_ccSleeping; }
 
 
 int ccMeasure(float mhz) {

@@ -13,6 +13,7 @@ Windows / pystray / pywebview imports are lazy, so the module also loads on Linu
 """
 import json
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -20,6 +21,7 @@ import time
 import urllib.request
 
 from overlay_html import POPUP_HTML, WIDGET_HTML
+import proto
 
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -461,13 +463,15 @@ class Tray:
 
 
 # ============================================================
-#  Wi-Fi: own stick event stream (SSE, port 81) for the alert engine
+#  Wi-Fi: own stick event stream (WebSocket /ws on port 80, legacy SSE :81 fallback)
 # ============================================================
 class SseFeed:
     WANT = "ble,ir,nfc,sens,wx"
 
     def __init__(self, on_event, on_link, host="192.168.4.1", port=81):
         self.on_event, self.on_link = on_event, on_link
+        self.host = host
+        self.port = port
         self.url = "http://%s:%d/stream?want=%s" % (host, port, self.WANT)
         self.run_flag = False
         self.th = None
@@ -477,11 +481,15 @@ class SseFeed:
             return
         self.run_flag = True
         self._resp = None
+        self._ws = None
         self.th = threading.Thread(target=self._loop, daemon=True)
         self.th.start()
 
     def stop(self):
         self.run_flag = False
+        ws = getattr(self, "_ws", None)
+        if ws is not None:
+            ws.close()
         r = getattr(self, "_resp", None)
         if r is not None:
             try:
@@ -489,27 +497,82 @@ class SseFeed:
             except Exception:
                 pass
 
+    def _run_ws(self):
+        ws = proto.WsClient()
+        self._ws = ws
+        try:
+            ws.connect(self.host, 80, "/ws?want=%s" % self.WANT, timeout=5.0)
+            self.on_link(True)
+            while self.run_flag:
+                fr = ws.recv_frame(timeout=8.0)
+                if fr is None:
+                    break
+                op, data = fr
+                if op != 0x02 or len(data) < 4:
+                    continue
+                chan = data[0]
+                if chan != proto.CH_TELEMETRY:
+                    continue
+                obj = proto.cbor_decode(data[4:])
+                if not isinstance(obj, list) or not obj:
+                    continue
+                tk = obj[0]
+                if tk == proto.TEL_JSON and len(obj) >= 3:
+                    self.on_event(str(obj[1]), str(obj[2]))
+                elif tk == proto.TEL_SND and len(obj) >= 8:
+                    f, lv10, pk10, hz, e100, b_raw, w_raw = obj[1:8]
+                    js = json.dumps({
+                        "en": f & 1, "ok": (f >> 1) & 1,
+                        "lv": round(lv10 / 10.0, 1), "pk": round(pk10 / 10.0, 1),
+                        "hz": hz, "e": round(e100 / 100.0, 2),
+                        "b": bytes(b_raw).hex(), "w": bytes(w_raw).hex(),
+                    }, separators=(",", ":"))
+                    self.on_event("snd", js)
+                elif tk == proto.TEL_SUB_SPEC and len(obj) >= 9:
+                    ok, mode, band, lo100, hi100, mon100, cur_raw, peak_raw = obj[1:9]
+                    cb, pb = bytes(cur_raw), bytes(peak_raw)
+                    payload = {
+                        "ok": bool(ok), "mode": mode, "band": band,
+                        "lo": round(lo100 / 100.0, 2), "hi": round(hi100 / 100.0, 2),
+                        "mon": round(mon100 / 100.0, 2),
+                        "cur": list(struct.unpack("%db" % len(cb), cb)) if cb else [],
+                        "peak": list(struct.unpack("%db" % len(pb), pb)) if pb else [],
+                    }
+                    if len(obj) >= 11:
+                        payload["busy"] = int(obj[9])
+                        payload["wb"] = bool(obj[10])
+                    js = json.dumps(payload, separators=(",", ":"))
+                    self.on_event("sub", js)
+            return True
+        except Exception:
+            return False
+        finally:
+            ws.close()
+            self._ws = None
+
     def _loop(self):
         while self.run_flag:
-            try:
-                with urllib.request.urlopen(self.url, timeout=8) as r:
-                    self._resp = r
-                    self.on_link(True)
-                    ev, data = "", []
-                    for raw in r:
-                        if not self.run_flag:
-                            break
-                        line = raw.decode("utf-8", "replace").rstrip("\r\n")
-                        if line.startswith("event:"):
-                            ev = line[6:].strip()
-                        elif line.startswith("data:"):
-                            data.append(line[5:].lstrip())
-                        elif line == "":
-                            if ev and data:
-                                self.on_event(ev, "\n".join(data))
-                            ev, data = "", []
-            except Exception:
-                pass
+            if not self._run_ws() and self.run_flag:
+                try:
+                    with urllib.request.urlopen(self.url, timeout=8) as r:
+                        self._resp = r
+                        self.on_link(True)
+                        ev, data = "", []
+                        for raw in r:
+                            if not self.run_flag:
+                                break
+                            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                            if line.startswith("event:"):
+                                ev = line[6:].strip()
+                            elif line.startswith("data:"):
+                                data.append(line[5:].lstrip())
+                            elif line == "":
+                                if ev and data:
+                                    self.on_event(ev, "\n".join(data))
+                                ev, data = "", []
+                except Exception:
+                    pass
+                self._resp = None
             self.on_link(False)
             for _ in range(30):
                 if not self.run_flag:

@@ -29,4 +29,5 @@ struct Section {
   bool (*back)();                            // side button on a screen: true = handled here
   void (*tick)(uint32_t now);                // every loop() pass while the section is open
   void (*draw)(uint32_t now);                // draw the current screen
+  uint16_t radioMask;                        // optional R_* lease mask acquired on enter
 };

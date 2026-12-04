@@ -155,6 +155,37 @@ def test_cfg_from_settings_and_activity():
     return "settings parsed; activity: IR/NFC part full, sound disabled → v=%.2f state=%d" % (a["v"], a["state"])
 
 
+def test_intel_primary_truth_and_dedup():
+    clk = Clock()
+    e = Engine(clock=clk)
+    e.feed("intel", {
+        "v": 2, "placeId": 1, "placeName": "Home", "placeKind": "learned",
+        "confidence": 0.88, "state": "alert", "activity": 0.91,
+        "zScores": {"ble": 3.2, "subFloor": 0.5, "subBursts": 0.0, "audio": 1.0, "combo": 3.4},
+        "alerts": [{"id": 42, "kind": "wifi_evil_twin", "sev": 2, "detail": "HomeNet"}],
+    })
+    out = run_for(e, clk, 4)
+    assert len(out) == 1 and out[0]["kind"] == "intel" and out[0]["title"] == "WI-FI EVIL TWIN", out
+    # Duplicate alert id suppressed; BLE local tracker popup suppressed while Intel is live
+    e.feed("intel", {
+        "v": 2, "placeId": 1, "placeName": "Home", "placeKind": "learned",
+        "state": "alert", "activity": 0.91,
+        "alerts": [{"id": 42, "kind": "wifi_evil_twin", "sev": 2, "detail": "HomeNet"}],
+    })
+    e.feed("ble", ble([(1, -70, "phone", "a")]))
+    clk.t += 25
+    e.feed("intel", {
+        "v": 2, "placeId": 1, "placeName": "Home", "placeKind": "learned",
+        "state": "alert", "activity": 0.91,
+        "alerts": [{"id": 42, "kind": "wifi_evil_twin", "sev": 2, "detail": "HomeNet"}],
+    })
+    e.feed("ble", ble([(1, -70, "phone", "a"), (99, -50, "tracker", "tag")]))
+    assert not run_for(e, clk, 4), "when Intel is live, desktop must not duplicate BLE rule alerts"
+    snap = e.snapshot()
+    assert snap["place"] == "Home" and snap["intelState"] == "alert" and snap["act"]["intel"] is True
+    return "intel primary truth: alert deduplicated, BLE rule duplication = 0, snapshot place OK"
+
+
 if __name__ == "__main__":
     ok = 0
     for name, fn in list(globals().items()):

@@ -4,12 +4,14 @@
 #include "core/timeutil.h"
 #include "core/lang.h"
 #include "core/jsonutil.h"
+#include "core/psram.h"
 #include "pc/pc.h"
 #include "core/display.h"
 #include "core/ui.h"
 #include "audio/audio.h"
 #include "gallery/astro.h"
 #include "gallery/sat.h"
+#include "link/frame.h"
 #include "link/serout.h"
 #include "web/web.h"
 
@@ -18,9 +20,11 @@ int    g_pcPage = 0;
 int      g_pcLastCmd = 0;
 uint32_t g_pcLastCmdMs = 0;
 
-static char   s_line[1024];
-static size_t s_len = 0;
-static bool   s_discard = false;
+static uint8_t*       s_rxBuf = nullptr;
+static uint8_t*       s_decBuf = nullptr;
+static AutoLinkParser s_parser;
+static bool           s_parserInit = false;
+static uint16_t       s_hmTxSeq = 0;
 
 static void parseList(const char* v, uint8_t* out, int& n) {
   n = 0;
@@ -125,17 +129,153 @@ static void parseLine(char* s) {
   }
 }
 
-void pcPoll(uint32_t) {
-  int budget = 2048;                                 // don't get stuck if there is a lot of data (laptop audio ~15 KB/s)
-  while (Serial.available() && budget--) {
-    char c = (char)Serial.read();
-    if (c == '\n' || c == '\r') {
-      if (s_discard) { s_discard = false; s_len = 0; continue; }
-      if (s_len) { s_line[s_len] = 0; parseLine(s_line); s_len = 0; }
-    } else if (!s_discard) {
-      if (s_len < sizeof(s_line) - 1) s_line[s_len++] = c;
-      else { s_len = 0; s_discard = true; }          // line too long: discard until EOL
+static void copyFieldLen(char* dst, size_t cap, const char* src, size_t slen) {
+  if (!cap) return;
+  size_t n = (src && slen < cap) ? slen : (cap - 1);
+  if (src && n) memcpy(dst, src, n);
+  dst[n] = 0;
+}
+
+static void pcHandleBinary(const uint8_t* payload, size_t len) {
+  CborReader r(payload, len);
+  size_t cnt = 0;
+  uint64_t kind = 0;
+  if (!r.readArray(cnt) || cnt < 2 || !r.readUint(kind)) return;
+
+  switch ((uint8_t)kind) {
+    case HM_PC: {
+      if (cnt < 19) return;
+      int64_t cpu10 = 0, freq100 = 0, ram10 = 0, ramU10 = 0, ramT10 = 0, disk = 0, dR10 = 0, dW10 = 0;
+      int64_t bat = -1, tz = 0;
+      uint64_t nD = 0, nU = 0, up = 0, ts = 0;
+      bool plug = false;
+      const uint8_t* cores = nullptr; size_t coresLen = 0;
+      const char* top = nullptr; size_t topLen = 0;
+      const char* host = nullptr; size_t hostLen = 0;
+      if (!r.readInt(cpu10) || !r.readInt(freq100) || !r.readBytes(cores, coresLen) ||
+          !r.readInt(ram10) || !r.readInt(ramU10) || !r.readInt(ramT10) ||
+          !r.readInt(disk) || !r.readInt(dR10) || !r.readInt(dW10) ||
+          !r.readUint(nD) || !r.readUint(nU) || !r.readUint(up) ||
+          !r.readInt(bat) || !r.readBool(plug) ||
+          !r.readText(top, topLen) || !r.readText(host, hostLen) ||
+          !r.readUint(ts) || !r.readInt(tz)) return;
+      PcStat& p = g_pc;
+      p.cpu = cpu10 / 10.0f;
+      p.freq = freq100 / 100.0f;
+      p.nCores = (int)(coresLen < PC_CORES ? coresLen : PC_CORES);
+      for (int i = 0; i < p.nCores; i++) p.core[i] = cores[i] <= 100 ? cores[i] : 100;
+      p.ram = ram10 / 10.0f;
+      p.ramU = ramU10 / 10.0f;
+      p.ramT = ramT10 / 10.0f;
+      p.disk = (float)disk;
+      p.dR = dR10 / 10.0f;
+      p.dW = dW10 / 10.0f;
+      p.nD = (float)nD;
+      p.nU = (float)nU;
+      p.up = (uint32_t)up;
+      p.bat = (int)bat;
+      p.plug = plug;
+      copyFieldLen(p.top, sizeof(p.top), top, topLen);
+      copyFieldLen(p.host, sizeof(p.host), host, hostLen);
+      if (ts > 1700000000ULL) astroSetTime((uint32_t)ts, (int32_t)tz);
+      p.have = true;
+      p.t = millis();
+      if (p.histN < PC_HIST) { p.cpuH[p.histN] = p.cpu; p.ramH[p.histN] = p.ram; p.histN++; }
+      else {
+        memmove(p.cpuH, p.cpuH + 1, sizeof(float) * (PC_HIST - 1)); p.cpuH[PC_HIST - 1] = p.cpu;
+        memmove(p.ramH, p.ramH + 1, sizeof(float) * (PC_HIST - 1)); p.ramH[PC_HIST - 1] = p.ram;
+      }
+      break;
     }
+    case HM_VOL: {
+      if (cnt < 3) return;
+      int64_t vol = 0; bool mute = false;
+      if (!r.readInt(vol) || !r.readBool(mute)) return;
+      g_pc.vol = constrain((int)vol, 0, 100);
+      g_pc.mute = mute;
+      g_pc.volT = millis();
+      break;
+    }
+    case HM_MEDIA: {
+      if (cnt < 8) return;
+      bool hasTrk = false, playing = false;
+      int64_t pos = -1, dur = -1;
+      const char* app = nullptr; size_t appL = 0;
+      const char* title = nullptr; size_t titleL = 0;
+      const char* artist = nullptr; size_t artistL = 0;
+      if (!r.readBool(hasTrk) || !r.readBool(playing) || !r.readInt(pos) || !r.readInt(dur) ||
+          !r.readText(app, appL) || !r.readText(title, titleL) || !r.readText(artist, artistL)) return;
+      PcStat& p = g_pc;
+      p.trkT = millis();
+      if (!hasTrk) {
+        p.trk = false; p.title[0] = p.artist[0] = p.app[0] = 0;
+      } else {
+        p.trk = true;
+        p.playing = playing;
+        p.pos = (int)pos;
+        p.dur = (int)dur;
+        copyFieldLen(p.app, sizeof(p.app), app, appL);
+        copyFieldLen(p.title, sizeof(p.title), title, titleL);
+        copyFieldLen(p.artist, sizeof(p.artist), artist, artistL);
+      }
+      break;
+    }
+    case HM_AUDIO: {
+      if (cnt < 5) return;
+      int64_t lv10 = 0; uint64_t hz = 0; bool stereo = false;
+      const uint8_t* pk = nullptr; size_t pkLen = 0;
+      if (!r.readInt(lv10) || !r.readUint(hz) || !r.readBool(stereo) || !r.readBytes(pk, pkLen)) return;
+      if (pkLen != 224) return;
+      audioPcFrame(lv10 / 10.0f, (int)hz, pk, (const int8_t*)(pk + 32), (const int8_t*)(pk + 96), stereo);
+      break;
+    }
+    case HM_CITY: {
+      const char* txt = nullptr; size_t tlen = 0;
+      if (!r.readText(txt, tlen) || !txt || tlen == 0) return;
+      char buf[768];
+      copyFieldLen(buf, sizeof(buf), txt, tlen);
+      pcCityLine(buf);
+      break;
+    }
+    case HM_TLE: {
+      const char* txt = nullptr; size_t tlen = 0;
+      if (!r.readText(txt, tlen) || !txt || tlen == 0) return;
+      char buf[256];
+      copyFieldLen(buf, sizeof(buf), txt, tlen);
+      satFromLine(buf);
+      break;
+    }
+  }
+}
+
+static void onAutoLine(char* line, void*) { parseLine(line); }
+static void onAutoFrame(const FrameHeader& hdr, const uint8_t* payload, size_t len, void*) {
+  if (hdr.channel == CH_HOST_MON) {
+    pcHandleBinary(payload, len);
+  } else {
+    webLinkFrame(hdr, payload, len);
+  }
+}
+
+void pcPoll(uint32_t) {
+  if (!s_parserInit) {
+    if (!s_rxBuf) s_rxBuf = psAlloc<uint8_t>(FRAME_MAX_ENCODED);
+    if (!s_decBuf) s_decBuf = psAlloc<uint8_t>(FRAME_MAX_PAYLOAD + 16);
+    if (!s_rxBuf || !s_decBuf) return;
+    s_parser.init(s_rxBuf, FRAME_MAX_ENCODED, s_decBuf, FRAME_MAX_PAYLOAD + 16);
+    s_parserInit = true;
+  }
+  int budget = 2048;                                 // don't get stuck if there is a lot of data (laptop audio ~15 KB/s)
+  uint8_t buf[256];
+  while (budget > 0) {
+    int av = Serial.available();
+    if (av <= 0) break;
+    int want = av < budget ? av : budget;
+    if (want > (int)sizeof(buf)) want = (int)sizeof(buf);
+    int n = (int)Serial.readBytes(buf, (size_t)want);
+    if (n <= 0) break;
+    budget -= n;
+    s_parser.feed(buf, (size_t)n, onAutoLine, onAutoFrame, nullptr);
   }
 }
 
@@ -143,11 +283,26 @@ void pcPoll(uint32_t) {
 bool pcLive(uint32_t now) { return g_pc.have && msSince(now, g_pc.t) < 10000; }
 
 // ---------- remote: commands to the laptop ----------
-// The laptop program reads "KEY ..." lines and presses media keys.
+// The laptop program reads "KEY ..." lines (or binary HM_KEY / HM_AUD) and presses media keys.
+static bool pcSendHostCmd(const char* s) {
+  if (webLinkIsBinary()) {
+    uint8_t cbor[48];
+    CborWriter w(cbor, sizeof(cbor));
+    if (!strncmp(s, "KEY ", 4)) {
+      w.writeArray(2); w.writeUint(HM_KEY); w.writeText(s + 4);
+      if (w.ok()) return serOutFrame(CH_HOST_MON, FF_IS_RESP, ++s_hmTxSeq, cbor, w.size(), false);
+    } else if (!strcmp(s, "AUD ON") || !strcmp(s, "AUD OFF")) {
+      w.writeArray(2); w.writeUint(HM_AUD); w.writeBool(s[4] == 'O' && s[5] == 'N');
+      if (w.ok()) return serOutFrame(CH_HOST_MON, FF_IS_RESP, ++s_hmTxSeq, cbor, w.size(), false);
+    }
+  }
+  return serOutLine(s);                              // shared USB queue: the line goes out whole, no waiting
+}
+
 static void pcSend(const char* cmd, int code) {
   g_pcLastCmd = code; g_pcLastCmdMs = millis();
   if (!pcLive(millis())) return;                     // program not running - nobody to send to
-  serOutLine(cmd);                                   // shared USB queue: the line goes out whole, no waiting
+  pcSendHostCmd(cmd);
 }
 
 // tablet remote (/api/pckey): allowed keys only
@@ -163,7 +318,7 @@ bool pcKey(const char* name) {
 
 void pcSendLine(const char* s) {
   if (!pcLive(millis())) return;                     // program not running - nobody to send to
-  serOutLine(s);
+  pcSendHostCmd(s);
 }
 
 // ---------- section ----------

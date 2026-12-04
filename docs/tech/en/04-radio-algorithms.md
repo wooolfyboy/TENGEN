@@ -28,7 +28,7 @@ General rules shared by all sections:
 | `vendors.cpp`, `vendors.h` | vendor lookup (Company ID / service UUID), brand table |
 | `btdb.h` | generated database (`tools/gen_btdb.py`): Company IDs and 16-bit UUID owners; included only from `vendors.cpp` |
 | `sensors.h` | parsers of weather-sensor advertisements |
-| `ble_screens.cpp`, `ble_city.cpp` | screens: Overview, Scope, City, Nearest, Devices, Weather |
+| `ble_screens.cpp` | screens: Overview, Scope, Nearest, Devices, Weather (3D City was retired) |
 
 ### Scanning
 
@@ -128,6 +128,15 @@ The latest values are kept per address (up to `MAX_SENSORS` = 24) for `SENSOR_RE
 ### Web output
 
 `bleJson` (`/api/ble`, up to 150 devices), `bleStreamJson` (SSE stream for the tablet, up to 80 devices as arrays) and `bleDevJson` (`/api/bledev`, all addresses of one device with kind, RSSI min/max, Company ID, UUIDs with their owners, first manufacturer bytes) read the same snapshot.
+
+## Locator 2x (`src/locator/`, `nodes/m5stickc_plus/`)
+
+Dedicated 2-stick Stereo BLE Triangulation mode. Runs only when the **Locator** section is open on the T-Embed or when a WebApp client subscribes to `want=loc` (`HQ > Locator 3D`).
+
+- **Radio isolation:** locks Wi-Fi to Channel 6 (pausing 13-channel background scans) so NimBLE passive/active scanning and ESP-NOW run concurrently without channel-hopping drops.
+- **Ear #2 node (`nodes/m5stickc_plus/src/main.cpp`):** ultra-low-power M5StickC Plus firmware (CPU at 80 MHz, AXP192 backlight dimmed to 2.7 V, ST7789 hardware sleep after 6 s when OFF, 30% BLE duty cycle, 1.2 s ESP-NOW `"TGN1"` broadcast/unicast). Front `[M5]` button toggles ON/OFF; side `[B]` button toggles stealth screen backlight.
+- **Signal processing:** each matched device maintains a 1D Kalman filter (`r1F`, `r2F` with variance `r1Var`, `r2Var`) for sub-decibel stability.
+- **2D room solver & Reference Anchor calibration:** converts `(r1F, r2F)` to distances via path-loss model and solves 2D room coordinates `(X, Z)` with hyperbolic/trilateration constraints and confidence radius `err`. Pressing the wheel (or **Calibrate** in HQ) pins a known device (`s_anchorId`) at the center baseline to calibrate static antenna offset (`s_offsetDb`), live differential offset (`s_liveOfs`), and common-mode room drift (`s_envShift`).
 
 ## Wi-Fi (`src/wifi/`)
 

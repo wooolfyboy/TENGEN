@@ -43,7 +43,8 @@ enum BBEventKind : uint8_t {
   BBE_NFC_TAG      = 7,  // NFC card/tag tapped
   BBE_THREAT_PEAK  = 8,  // High RF threat spike
   BBE_WATCH_START  = 9,  // Autonomous Watch started
-  BBE_WATCH_STOP   = 10  // Autonomous Watch stopped
+  BBE_WATCH_STOP   = 10, // Autonomous Watch stopped
+  BBE_INTEL_ALERT  = 11  // Contextual intelligence semantic anomaly
 };
 
 // 48-byte event record
@@ -60,14 +61,15 @@ static_assert(sizeof(BBEvent) == 48, "BBEvent must be 48 bytes");
 
 struct BBStats {
   bool     fsOk;
+  bool     sdActive;
   bool     watchOn;
   bool     stealth;
   uint32_t totalFrames;
   uint32_t totalEvents;
   uint32_t ramFrames;
   uint32_t ramEvents;
-  uint32_t fsUsedBytes;
-  uint32_t fsCapBytes;
+  uint64_t fsUsedBytes;
+  uint64_t fsCapBytes;
   uint32_t dirtyFrames;
   uint32_t dirtyEvents;
   uint32_t lastFlushMs;
@@ -94,6 +96,7 @@ bool bbWatchActive();
 void bbInfoJson(String& o);
 void bbFramesJson(String& o, uint32_t sinceTs, int limit);
 void bbEventsJson(String& o, uint32_t sinceTs, int limit);
+void bbExportJson(String& o, const char* day, const char* fmt);
 
 // Main menu section: Watch / Black Box ("Дозор")
 extern const Section watchSection;

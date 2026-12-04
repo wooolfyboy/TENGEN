@@ -60,7 +60,7 @@ const char* vendorLabel(uint8_t cat, uint8_t kind, uint16_t code) {
   if (kind == 1) { const char* n = companyName(code); if (n) return n; }
   if (kind == 2) { const char* n = uuidOwner(code);   if (n) return n; }
   if (kind == 1) {
-    static char hex[8]; sprintf(hex, "0x%04X", code); return hex;
+    static char hex[8]; snprintf(hex, sizeof(hex), "0x%04X", code); return hex;
   }
   return "-";
 }

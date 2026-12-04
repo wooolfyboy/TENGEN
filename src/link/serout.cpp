@@ -5,11 +5,13 @@
 #include <Arduino.h>
 #include <string.h>
 #include "core/psram.h"
+#include "link/frame.h"
 #include "link/serout.h"
 
 static const size_t CAP = 64 * 1024;      // max pending bytes
 static const size_t DROP_AT = 12 * 1024;  // droppable lines are refused above this queue size
-static char*  s_buf = nullptr;
+static char*    s_buf = nullptr;
+static uint8_t* s_encBuf = nullptr;
 static size_t s_head = 0, s_len = 0;      // ring start and data length
 static bool   s_open = false;             // a line is being built (begin..end)
 
@@ -38,6 +40,26 @@ bool serOutLine(const char* s, size_t n, bool droppable) {
   serOutPart(s, n); serOutEnd(); return true;
 }
 bool serOutLine(const char* s) { return serOutLine(s, strlen(s), false); }
+
+bool serOutRaw(const uint8_t* data, size_t len, bool droppable) {
+  if (!data || !len || !ensure() || s_open) return false;
+  if (droppable && s_len > DROP_AT) return false;
+  if (s_len + len > CAP) return false;
+  put((const char*)data, len);
+  return true;
+}
+
+bool serOutFrame(uint8_t chan, uint8_t flags, uint16_t seq,
+                 const uint8_t* payload, size_t len, bool droppable) {
+  if (!ensure() || s_open) return false;
+  if (droppable && s_len > DROP_AT) return false;
+  if (!s_encBuf) s_encBuf = psAlloc<uint8_t>(FRAME_MAX_ENCODED);
+  if (!s_encBuf) return false;
+  size_t wn = frameEncode(chan, flags, seq, payload, len, s_encBuf, FRAME_MAX_ENCODED, true);
+  if (!wn) return false;
+  return serOutRaw(s_encBuf, wn, droppable);
+}
+
 size_t serOutQueued() { return s_len; }
 
 void serOutPump() {

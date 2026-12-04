@@ -1,7 +1,7 @@
 // ---- latest stick data + smoothing for a calm picture ----
 // Looks over precision: small signal jitter (+-2-3 dB) is hidden, big changes flow (T.steady).
 // The stick already sends calm values; this is a second layer so motion between packets is soft.
-const S = T.S = {
+export const S = window.S = T.S = {
   st: null, ble: null, bleT: 0, wifi: null, wifiT: 0, snd: null, sndT: 0, sub: null, subT: 0, pc: null, pcT: 0, sky: null,
   bleHist: [],                                         // device count, one point per second
   dev: new Map(),                                      // id -> device (rs = value to draw)
@@ -55,7 +55,48 @@ S.isTrk = e => {
 //   Result = mean of enabled sources x sensitivity/5.
 S.act = { ble: [], rf: [], prb: [] };
 const actPush = (k, now, n = 1) => { const a = S.act[k]; for (let i = 0; i < Math.min(n, 30); i++) a.push(now); while (a.length && now - a[0] > 60000) a.shift(); };
+S.intel = null; S.intelT = 0; S.intelSeen = new Set();
+S.intelLive = () => !!(S.intel && performance.now() - S.intelT < 15000);
+S.intelReason = k => ({
+  subghz_jamming: 'SUB-GHZ JAMMING',
+  wifi_evil_twin: 'WI-FI EVIL TWIN',
+  room_drift: 'NEW ROOM EMITTER',
+  cotravel_tracker: 'CO-TRAVEL TRACKER',
+  unusual_activity: 'UNUSUAL ACTIVITY',
+}[k] || String(k || 'INTEL ALERT').toUpperCase());
+S.intelPlaceLabel = d => {
+  const x = d || S.intel;
+  if (!x) return T.tr('UNKNOWN');
+  if (x.placeKind === 'transit' || x.placeId === 254) return T.tr('TRANSIT');
+  if (!x.placeId || x.placeKind === 'unknown') return T.tr('UNKNOWN');
+  const nm = String(x.placeName || '');
+  const m = /^Place #(\d+)$/.exec(nm);
+  return m ? T.tr('PLACE') + ' #' + m[1] : nm;
+};
+S.onIntel = d => {
+  if (!d || typeof d !== 'object') return;
+  S.intel = d;
+  S.intelT = performance.now();
+  for (const a of (d.alerts || [])) {
+    if (!a || S.intelSeen.has(a.id)) continue;
+    S.intelSeen.add(a.id);
+    if (S.intelSeen.size > 200) S.intelSeen.clear();
+    const txt = T.tr(S.intelReason(a.kind || a.reasonKey)) + (a.detail ? ' · ' + a.detail : '');
+    S.event('INT', txt, (a.sev | 0) >= 1);
+  }
+};
 S.activity = () => {
+  if (S.intelLive()) {
+    const z = S.intel.zScores || {};
+    const parts = {
+      ble: T.clamp(Math.max(0, z.ble || 0) / 4),
+      rf: T.clamp(Math.max(0, z.subBursts || 0, z.subFloor || 0) / 4),
+      snd: T.clamp(Math.max(0, z.audio || 0) / 4),
+      prb: T.clamp(S.act.prb.length / 3),
+    };
+    const en = { ble: true, rf: true, snd: true, prb: true };
+    return { v: T.clamp(+S.intel.activity || 0), parts, en, intel: true };
+  }
   const now = performance.now(), c = S.cfg, cnt = k => { const a = S.act[k]; while (a.length && now - a[0] > 60000) a.shift(); return a.length; };
   const parts = {
     ble: T.clamp(cnt('ble') / 5), rf: T.clamp(cnt('rf') / 20),
@@ -65,8 +106,11 @@ S.activity = () => {
   let sum = 0, n = 0; for (const k in parts) if (en[k]) { sum += parts[k]; n++; }
   return { v: n ? T.clamp(sum / n * c.al_sens / 5) : 0, parts, en };
 };
-// level label by the thresholds from settings
+// level label by the thresholds from settings (or Intel state as primary truth)
 S.actState = v => {
+  if (S.intelLive()) {
+    return ({ calm: 0, active: 1, warn: 2, alert: 3 }[S.intel.state] ?? 0);
+  }
   const c = S.cfg, warn = c.al_warn / 100, alarm = c.al_alarm / 100;
   return v >= alarm ? 3 : v >= warn ? 2 : v >= warn / 2 ? 1 : 0;   // 0 quiet, 1 active, 2 warning, 3 alarm
 };
@@ -109,7 +153,10 @@ S.onBle = d => {
   }
   for (const [id, e] of S.dev) if (!seen.has(id) && e.alive) e.alive = false;      // no "lost" in the feed: it flickers too often
   S.devInit = true;
-  if (S.ever.size > 5000) S.ever.clear();
+  if (S.ever.size > 5000) {
+    let drop = S.ever.size - 4500;
+    for (const k of S.ever.keys()) { S.ever.delete(k); if (--drop <= 0) break; }
+  }
 };
 S.onWifi = d => {
   S.wifi = d; S.wifiT = performance.now();
@@ -127,7 +174,8 @@ S.onWifi = d => {
 S.onSnd = d => {
   S.snd = d; S.sndT = performance.now();
   if (!d.ok) return;
-  const b = T.hex8(d.b), w = T.hex8(d.w, true);
+  const b = d.b instanceof Uint8Array ? d.b : T.hex8(d.b);
+  const w = d.w instanceof Int8Array ? d.w : T.hex8(d.w, true);
   for (let k = 0; k < 32; k++) S.target[k] = (b[k] || 0) / 255;
   for (let i = 0; i < 64; i++) S.wave[i] = (w[i] || 0) / 127;
   S.level = d.lv; S.peak = d.pk; S.hz = d.hz; S.energy = d.e;
@@ -195,6 +243,8 @@ S.onSt = d => {
 };
 S.loc = null; S.locT = 0;
 S.onLoc = d => { S.loc = d; S.locT = performance.now(); };
+S.wdiag = null; S.wdiagT = 0;
+S.onWdiag = d => { S.wdiag = d; S.wdiagT = performance.now(); };
 // every frame: anything that arrives in jumps eases smoothly
 S.tick = dt => {
   if (S.wx) { const k = T.ease(dt, 1.4); for (const key in S.wxs) { const v = +S.wx[key] || 0; S.wxs[key] += (v - S.wxs[key]) * k; } }

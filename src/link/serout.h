@@ -15,5 +15,9 @@ bool   serOutLine(const char* s);
 bool   serOutBegin(size_t total, bool droppable);
 void   serOutPart(const char* s, size_t n);
 void   serOutEnd();
+// Binary framing (COBS + CRC16)
+bool   serOutRaw(const uint8_t* data, size_t len, bool droppable = false);
+bool   serOutFrame(uint8_t chan, uint8_t flags, uint16_t seq,
+                   const uint8_t* payload, size_t len, bool droppable = false);
 size_t serOutQueued();                 // bytes waiting to be sent
 void   serOutPump();                   // every loop(): write as much as the port accepts

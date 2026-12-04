@@ -15,8 +15,10 @@
 #include "core/lang.h"
 #include "subghz/subghz.h"
 #include "subghz/cc1101.h"
+#include "subghz/nrf24_scan.h"
 #include "subghz/subghz_model.h"
 #include "subghz/sensors.h"
+#include "link/frame.h"
 #include "core/timeutil.h"
 #include "core/board.h"
 #include "core/display.h"
@@ -24,6 +26,7 @@
 #include "core/leds.h"
 #include "core/menu.h"
 #include "core/psram.h"
+#include "core/radio_sched.h"
 
 
 int  g_gMode = 0;
@@ -39,7 +42,10 @@ int     g_wfHead = 0, g_wfCount = 0;
 int     g_spIdx = 0;
 int8_t  g_spRow[SP_N];
 
-float spFreq(int i) { const Band& b = BANDS[g_band]; return b.lo + (b.hi - b.lo) * i / (SP_N - 1); }
+static inline int ccBandIdx() { return subBandIs24G(g_band) ? BAND_433 : g_band; }
+static inline bool isNrfActive() { return g_gMode == G_SPECTRUM && subBandIs24G(g_band); }
+
+float spFreq(int i) { const Band& b = BANDS[ccBandIdx()]; return b.lo + (b.hi - b.lo) * i / (SP_N - 1); }
 
 static void spReset() {
   if (!g_wf) g_wf = (uint8_t(*)[SP_N])psAlloc<uint8_t>(WF_ROWS * SP_N);
@@ -83,7 +89,7 @@ int      g_evN = 0;
 static void monStart() {
   ccStrobe(0x36);
   ccSetBw(0x65);                               // wider (~270 kHz): key fobs and sensors drift in frequency
-  ccSetFreq(BANDS[g_band].mon);
+  ccSetFreq(BANDS[ccBandIdx()].mon);
   ccStrobe(0x34);                              // SRX
   g_monN = 0; g_burst = false;
 }
@@ -122,13 +128,27 @@ static void monTick(uint32_t now) {
 
 // ---------- whole section ----------
 static void subEnter() {
+  if (isNrfActive()) {
+    radioLease(RC_UI, R_NRF24, RP_NORMAL);
+    radioSchedTick(millis());
+    nrf24Start();
+    return;
+  }
+  radioLease(RC_UI, R_SUBGHZ, RP_NORMAL);
+  radioSchedTick(millis());
   if (!g_ccTried) { g_ccTried = true; g_ccOk = ccInit(); spReset(); }
   if (!g_ccOk) return;
-  ccAntenna(BANDS[g_band].mon);
+  ccAntenna(BANDS[ccBandIdx()].mon);
   ccStrobe(0x36);
   g_ccOn = true;
 }
-static void subLeave() { if (g_ccOk) { sensRxStop(); ccSleep(); } g_ccOn = false; ledsOff(); }
+static void subLeave() {
+  radioRelease(RC_UI);
+  radioSchedTick(millis());
+  subSleepIfUnleased();
+  nrf24SleepIfUnleased();
+  ledsOff();
+}
 
 // peak level over the last ~10 monitor readings: "strength" of the packet that just ended
 static int monRecentPeak() {
@@ -138,14 +158,31 @@ static int monRecentPeak() {
 }
 
 static void subStartMode() {
+  if (isNrfActive()) {
+    if (g_ccOk && g_ccOn) { sensRxStop(); ccSleep(); g_ccOn = false; }
+    if (radioSched().hasLease(RC_UI)) {
+      radioLease(RC_UI, R_NRF24, RP_NORMAL);
+      radioSchedTick(millis());
+    }
+    nrf24Start();
+    strip.clear(); strip.show();
+    return;
+  }
+  nrf24Sleep();
+  if (radioSched().hasLease(RC_UI)) {
+    radioLease(RC_UI, R_SUBGHZ, RP_NORMAL);
+    radioSchedTick(millis());
+  }
+  if (!g_ccTried) { g_ccTried = true; g_ccOk = ccInit(); spReset(); }
   if (!g_ccOk) return;
-  ccAntenna(BANDS[g_band].mon);
+  g_ccOn = true;
+  ccAntenna(BANDS[ccBandIdx()].mon);
   if (g_gMode == G_SPECTRUM) { sensRxStop(); ccSetBw(0xF5); spReset(); }
   else { sensRxStop(); monStart(); sensRxStart(); }
   strip.clear(); strip.show();
 }
 static void subOpenScreen(int m) { g_gMode = m; subStartMode(); }
-static void subCloseScreen() { if (g_ccOk) { sensRxStop(); ccStrobe(0x36); } strip.clear(); strip.show(); }
+static void subCloseScreen() { if (g_ccOk) { sensRxStop(); ccStrobe(0x36); } nrf24Sleep(); strip.clear(); strip.show(); }
 static int  subScreenNow() { return g_gMode; }
 static void subRotate(int dir) {
   static uint32_t last = 0;
@@ -154,10 +191,16 @@ static void subRotate(int dir) {
   g_gMode = (g_gMode + dir + G_NUM) % G_NUM;
   subStartMode();
 }
-static void subClick() { g_band = (g_band + 1) % N_BANDS; settingsTouch(); subStartMode(); }
+static void subClick() {
+  if (g_gMode == G_SPECTRUM) g_band = (g_band + 1) % N_BANDS;
+  else                       g_band = (ccBandIdx() + 1) % N_CC_BANDS;
+  settingsTouch();
+  subStartMode();
+}
 
 // called on every loop() pass while the section screen is open
 static void subTick(uint32_t now) {
+  if (isNrfActive()) { nrf24Tick(); return; }
   if (!g_ccOk || !g_ccOn) return;
   if (g_gMode == G_SPECTRUM) spTick();
   else { monTick(now); sensRxTick(now, monRecentPeak()); }
@@ -165,6 +208,11 @@ static void subTick(uint32_t now) {
 
 
 static void subFrame(uint32_t now) {
+  if (isNrfActive()) {
+    if (!g_nrfOk) drawNrf24Missing();
+    else          drawNrf24Spectrum();
+    return;
+  }
   if (!g_ccOk) { drawCcMissing(); return; }
   if (g_gMode == G_SPECTRUM) drawSpectrum();
   else if (g_gMode == G_SENSORS) drawSensors(now);
@@ -175,14 +223,23 @@ static void subScreenInfo(int i, SubItem& it) {
   const char* const names[G_NUM] = { L("Spectrum", "Спектр"), L("Monitor", "Монитор"), L("Sensors", "Датчики") };
   const char* const descs[G_NUM] = { L("band + waterfall", "диапазон и водопад"), L("catch remotes", "ловить пульты"), L("thermometers, bells", "термометры, звонки") };
   it.name = names[i]; it.desc = descs[i];
-  if (!g_ccOk && g_ccTried) { strcpy(it.value, L("no chip", "нет чипа")); return; }
-  if (i == G_SPECTRUM) strcpy(it.value, BANDS[g_band].name);
-  else if (i == G_SENSORS) { if (g_sensN) sprintf(it.value, "%d", g_sensN); else strcpy(it.value, "-"); }
-  else if (g_events)   sprintf(it.value, "%lu", (unsigned long)g_events);
-  else                 strcpy(it.value, "-");
+  if (i == G_SPECTRUM && subBandIs24G(g_band)) {
+    if (g_nrfTried && !g_nrfOk) strlcpy(it.value, L("no nRF24", "нет nRF24"), sizeof(it.value));
+    else                        strlcpy(it.value, BANDS[BAND_24G].name, sizeof(it.value));
+    return;
+  }
+  if (!g_ccOk && g_ccTried) { strlcpy(it.value, L("no chip", "нет чипа"), sizeof(it.value)); return; }
+  if (i == G_SPECTRUM) strlcpy(it.value, BANDS[ccBandIdx()].name, sizeof(it.value));
+  else if (i == G_SENSORS) { if (g_sensN) snprintf(it.value, sizeof(it.value), "%d", g_sensN); else strlcpy(it.value, "-", sizeof(it.value)); }
+  else if (g_events)   snprintf(it.value, sizeof(it.value), "%lu", (unsigned long)g_events);
+  else                 strlcpy(it.value, "-", sizeof(it.value));
 }
 
 static void subSubtitle(char* out, size_t n) {
+  if (subBandIs24G(g_band)) {
+    snprintf(out, n, "%s", (g_nrfTried && !g_nrfOk) ? L("no nRF24", "нет nRF24") : BANDS[BAND_24G].name);
+    return;
+  }
   snprintf(out, n, "%s", (g_ccTried && !g_ccOk) ? L("no chip", "нет чипа") : BANDS[g_band].name);
 }
 
@@ -201,24 +258,58 @@ const Section subghzSection = {
 //  on the phone requests data (web.cpp turns it off after a couple of seconds of silence)
 // ============================================================
 bool subWebUse(int mode, int band) {
+  mode = constrain(mode, 0, G_NUM - 1); band = constrain(band, 0, N_BANDS - 1);
+  if (mode != G_SPECTRUM && subBandIs24G(band)) band = BAND_433;
+  if (mode == G_SPECTRUM && subBandIs24G(band)) {
+    bool changed = !g_nrfOn || mode != g_gMode || band != g_band;
+    if (g_ccOk && g_ccOn) { sensRxStop(); ccSleep(); g_ccOn = false; }
+    g_gMode = G_SPECTRUM;
+    g_band = BAND_24G;
+    if (changed || !g_nrfTried) nrf24Start();
+    return true;
+  }
+  nrf24Sleep();
   if (!g_ccTried) { g_ccTried = true; g_ccOk = ccInit(); spReset(); }
   if (!g_ccOk) return false;
-  mode = constrain(mode, 0, G_NUM - 1); band = constrain(band, 0, N_BANDS - 1);
   bool changed = !g_ccOn || mode != g_gMode || band != g_band;
   g_ccOn = true;
   if (changed) { g_gMode = mode; g_band = band; subStartMode(); }
   return true;
 }
+bool subWebIs24G() { return isNrfActive(); }
 void subWebTick(uint32_t now) { subTick(now); }
-void subWebStop() { if (g_ccOn) subLeave(); }
+void subSleepIfUnleased() {
+  if (g_ccOn && !radioHasGrant(R_SUBGHZ)) {
+    if (g_ccOk) { sensRxStop(); ccSleep(); }
+    g_ccOn = false;
+  }
+}
+void subWebStop() { subSleepIfUnleased(); nrf24SleepIfUnleased(); }
 
 void subJson(String& o) {
+  if (isNrfActive()) {
+    const Nrf24Spectrum& sp = nrf24Spec();
+    o.reserve(1800);
+    o = "{\"ok\":"; o += g_nrfOk ? "true" : "false";
+    o += ",\"mode\":0,\"band\":"; o += BAND_24G;
+    o += ",\"chip\":\"nrf24\",\"lo\":2400.00,\"hi\":2525.00,\"mon\":2440.00";
+    o += ",\"busy\":"; o += sp.busyChannels;
+    o += ",\"avg\":";  o += sp.bandAvgPct;
+    o += ",\"wb\":";   o += sp.widebandAlert ? "true" : "false";
+    o += ",\"cur\":[";
+    if (g_nrfOk) { for (int i = 0; i < NRF_CH_COUNT; i++) { if (i) o += ','; o += sp.curDbm[i]; } }
+    o += "],\"peak\":[";
+    if (g_nrfOk) { for (int i = 0; i < NRF_CH_COUNT; i++) { if (i) o += ','; o += sp.peakDbm[i]; } }
+    o += "]}";
+    return;
+  }
   uint32_t now = millis();
-  const Band& b = BANDS[g_band];
+  int bIdx = ccBandIdx();
+  const Band& b = BANDS[bIdx];
   o.reserve(1200);
   o = "{\"ok\":"; o += g_ccOk ? "true" : "false";
   o += ",\"mode\":"; o += g_gMode;
-  o += ",\"band\":"; o += g_band;
+  o += ",\"band\":"; o += bIdx;
   o += ",\"lo\":"; o += String(b.lo, 2); o += ",\"hi\":"; o += String(b.hi, 2); o += ",\"mon\":"; o += String(b.mon, 2);
   if (g_gMode == G_SPECTRUM) {
     o += ",\"cur\":[";
@@ -241,4 +332,43 @@ void subJson(String& o) {
     o += ']';
   }
   o += '}';
+}
+
+bool subSpecCbor(uint8_t* out, size_t cap, size_t& lenOut) {
+  if (g_gMode != G_SPECTRUM) return false;
+  if (isNrfActive()) {
+    const Nrf24Spectrum& sp = nrf24Spec();
+    CborWriter w(out, cap);
+    w.writeArray(11);
+    w.writeUint(TEL_SUB_SPEC);
+    w.writeBool(g_nrfOk);
+    w.writeUint(0);
+    w.writeUint((uint64_t)BAND_24G);
+    w.writeUint(240000);
+    w.writeUint(252500);
+    w.writeUint(244000);
+    w.writeBytes((const uint8_t*)sp.curDbm,  g_nrfOk ? (size_t)NRF_CH_COUNT : 0);
+    w.writeBytes((const uint8_t*)sp.peakDbm, g_nrfOk ? (size_t)NRF_CH_COUNT : 0);
+    w.writeUint((uint64_t)sp.busyChannels);
+    w.writeUint(sp.widebandAlert ? 1u : 0u);
+    if (!w.ok()) return false;
+    lenOut = w.size();
+    return true;
+  }
+  int bIdx = ccBandIdx();
+  const Band& b = BANDS[bIdx];
+  CborWriter w(out, cap);
+  w.writeArray(9);
+  w.writeUint(TEL_SUB_SPEC);
+  w.writeBool(g_ccOk);
+  w.writeUint((uint64_t)g_gMode);
+  w.writeUint((uint64_t)bIdx);
+  w.writeUint((uint64_t)lroundf(b.lo * 100.0f));
+  w.writeUint((uint64_t)lroundf(b.hi * 100.0f));
+  w.writeUint((uint64_t)lroundf(b.mon * 100.0f));
+  w.writeBytes((const uint8_t*)g_spCur, SP_N);
+  w.writeBytes((const uint8_t*)g_spPeak, SP_N);
+  if (!w.ok()) return false;
+  lenOut = w.size();
+  return true;
 }

@@ -12,6 +12,7 @@ const KIND_META = {
   8:  { tag: 'PEAK',  grp: 'alert', col: '#ff2a1f' },
   9:  { tag: 'WATCH', grp: 'sys',   col: '#69ff6e' },
   10: { tag: 'END',   grp: 'sys',   col: '#8a8a8a' },
+  11: { tag: 'INT',   grp: 'alert', col: '#ff2a1f' },
 };
 
 const pad2 = n => String(n).padStart(2, '0');
@@ -52,6 +53,7 @@ T.hqBB = {
   playAcc: 0,
   filter: 'all',
   selIdx: -1,
+  selDay: '',
   clearArmed: false,
 
   init(hq) {
@@ -241,7 +243,7 @@ T.hqBB = {
 
     g.font = `500 ${u * 0.84}px 'JetBrains Mono',monospace`;
     g.fillStyle = E.wht;
-    const line = `THREAT ${fr.threat}%  ·  BLE ${fr.ble} (TRK:${fr.trk} SAV:${fr.known})  ·  WIFI ${fr.wifi}  ·  433 +${fr.sub}  ·  BAT ${fr.bat}%`;
+    const line = T.t('hq.threat_line', { th: fr.threat, ble: fr.ble, trk: fr.trk, sav: fr.known, wifi: fr.wifi, sub: fr.sub, bat: fr.bat });
     g.fillText(line, x + u * 1.4, y + u * 2.55);
     g.restore();
   },
@@ -272,41 +274,56 @@ T.hqBB = {
   },
 
   exportData(fmt) {
-    if (!this.frames.length && !this.events.length) return;
-    let text, mime, ext;
-    if (fmt === 'csv') {
-      const hdr = 'ts,time,threat,ble,trackers,known,peak_rssi,wifi,wifi_pps,sub_bursts,sub_floor,audio_db,bat\n';
-      const rows = this.frames.map(f =>
-        [f.ts, fmtDateTs(f.ts, f.flags), f.threat, f.ble, f.trk, f.known, f.peak, f.wifi, f.pps, f.sub, f.floor, f.aud, f.bat].join(',')
-      ).join('\n');
-      text = hdr + rows; mime = 'text/csv'; ext = 'csv';
-    } else {
-      text = JSON.stringify({ info: this.info, frames: this.frames, events: this.events }, null, 2);
-      mime = 'application/json'; ext = 'json';
+    const save = (frames, events, tag) => {
+      if (!frames.length && !events.length) return;
+      let text, mime, ext;
+      if (fmt === 'csv') {
+        const hdr = 'ts,time,threat,ble,trackers,known,peak_rssi,wifi,wifi_pps,sub_bursts,sub_floor,audio_db,bat\n';
+        const rows = frames.map(f =>
+          [f.ts, fmtDateTs(f.ts, f.flags), f.threat, f.ble, f.trk, f.known, f.peak, f.wifi, f.pps, f.sub, f.floor, f.aud, f.bat].join(',')
+        ).join('\n');
+        text = hdr + rows; mime = 'text/csv'; ext = 'csv';
+      } else {
+        text = JSON.stringify({ info: this.info, day: tag, frames, events }, null, 2);
+        mime = 'application/json'; ext = 'json';
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+      a.download = `tengen_blackbox_${tag}.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    if (this.selDay) {
+      this._api(`/api/bb/export?day=${encodeURIComponent(this.selDay)}&fmt=json`).then(d => {
+        if (!d || !d.ok) return;
+        save((d.f || []).map(unpackFrame), d.e || [], this.selDay);
+      }).catch(() => {});
+      return;
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
-    a.download = `tengen_blackbox_${Date.now()}.${ext}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    save(this.frames, this.events, String(Date.now()));
   },
 
   renderArchive() {
     if (!this.wrap) return;
     const inf = this.info, dig = this.computeDigest();
-    const usedK = inf ? Math.round(inf.used / 1024) : 0;
-    const capK  = inf ? Math.round(inf.cap / 1024) : 1984;
-    const pct   = capK ? Math.min(100, Math.round(usedK * 100 / capK)) : 0;
+    const fmtSize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
+    const pct   = (inf && inf.cap) ? Math.min(100, Math.round(inf.used * 100 / inf.cap)) : 0;
+    const days  = (inf && Array.isArray(inf.days)) ? inf.days : [];
+    const dayOpts = [`<option value="">${T.tr('CURRENT')}</option>`].concat(
+      days.map(d => `<option value="${esc(d)}" ${this.selDay === d ? 'selected' : ''}>${esc(d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8))}</option>`)
+    ).join('');
 
     let html = `<div class="bb-head">
       <div class="bb-title"><b>// ${T.tr('BLACK BOX · ARCHIVE')}</b> <span class="kj">記録保管庫</span>
-        <i class="bb-sub">${inf ? `${usedK}/${capK} KB (${pct}%) · ${inf.frames} ${T.tr('FRAMES')} · ${inf.events} ${T.tr('EVENTS')}` : (this.err ? T.tr('NO LINK') : T.tr('LOADING…'))}</i>
+        <i class="bb-sub">${inf ? `${esc(inf.backend || 'LittleFS')} · ${fmtSize(inf.used)}/${fmtSize(inf.cap)} (${pct}%) · ${inf.frames} ${T.tr('FRAMES')} · ${inf.events} ${T.tr('EVENTS')}` : (this.err ? T.tr('NO LINK') : T.tr('LOADING…'))}</i>
       </div>
       <div class="bb-acts">
+        ${days.length ? `<select class="bb-day">${dayOpts}</select>` : ''}
         <button data-a="ref">↻ ${T.tr('REFRESH')}</button>
         <button data-a="flush">💾 ${T.tr('FLUSH')}</button>
         <button data-a="csv">⬇ CSV</button>
         <button data-a="json">⬇ JSON</button>
+        <button data-a="audit">📋 ${T.tr('AUDIT')}</button>
         <button data-a="clr" class="danger">${this.clearArmed ? T.tr('CONFIRM WIPE') : T.tr('CLEAR')}</button>
       </div>
     </div>`;
@@ -360,10 +377,34 @@ T.hqBB = {
 
     this.wrap.innerHTML = html;
 
+    const daySel = this.wrap.querySelector('.bb-day');
+    if (daySel) daySel.onchange = () => { this.selDay = daySel.value; };
     this.wrap.querySelector('[data-a=ref]').onclick = () => this.load();
     this.wrap.querySelector('[data-a=flush]').onclick = () => this._api('/api/bb/flush').then(() => this.load());
     this.wrap.querySelector('[data-a=csv]').onclick = () => this.exportData('csv');
     this.wrap.querySelector('[data-a=json]').onclick = () => this.exportData('json');
+    const auBtn = this.wrap.querySelector('[data-a=audit]');
+    if (auBtn) auBtn.onclick = () => {
+      if (!T.audit) return;
+      if (this.selDay) {
+        this._api(`/api/bb/export?day=${encodeURIComponent(this.selDay)}&fmt=json`).then(d => {
+          if (!d || !d.ok) return;
+          T.audit.importFromBlackBox({ info: d.info || this.info, frames: d.f || [], events: d.e || [], day: this.selDay });
+          T.app && T.app.go('audit');
+        }).catch(() => {});
+        return;
+      }
+      T.audit.importFromBlackBox({
+        info: this.info,
+        frames: this.frames.map(f => [f.ts, f.flags, f.threat, f.ble, f.trk, f.known, f.peak, f.wifi, f.pps, f.sub, f.floor, f.aud, f.bat]),
+        events: this.events,
+        wifi: [...S.aps.values()],
+        ble: [...S.dev.values()],
+        sens: S.sens,
+        intel: S.intel,
+      });
+      T.app && T.app.go('audit');
+    };
     this.wrap.querySelector('[data-a=clr]').onclick = () => {
       if (!this.clearArmed) { this.clearArmed = true; this.renderArchive(); setTimeout(() => { this.clearArmed = false; if (this.hq && this.hq.sub === 3) this.renderArchive(); }, 4000); return; }
       this.clearArmed = false;

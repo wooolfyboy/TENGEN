@@ -7,14 +7,19 @@
 
 enum { G_SPECTRUM = 0, G_MONITOR, G_SENSORS, G_NUM };   // SENSORS = monitor + packet parsing (sensors.h)
 
+enum { BAND_315 = 0, BAND_433 = 1, BAND_868 = 2, BAND_915 = 3, BAND_24G = 4, N_BANDS = 5 };
+static const int N_CC_BANDS = 4;
+
 struct Band { const char* name; float lo, hi, mon; };   // sweep band and monitor frequency
-static const Band BANDS[] = {
-  { "315 MHz", 313.0f, 317.0f, 315.00f },
-  { "433 MHz", 431.92f, 435.92f, 433.92f },
-  { "868 MHz", 866.3f, 870.3f, 868.30f },
-  { "915 MHz", 913.0f, 917.0f, 915.00f },
+static const Band BANDS[N_BANDS] = {
+  { "315 MHz",  313.0f,  317.0f,  315.00f },
+  { "433 MHz",  431.92f, 435.92f, 433.92f },
+  { "868 MHz",  866.3f,  870.3f,  868.30f },
+  { "915 MHz",  913.0f,  917.0f,  915.00f },
+  { "2.4 GHz", 2400.0f, 2525.0f, 2440.00f },
 };
-static const int N_BANDS = 4;
+
+static inline bool subBandIs24G(int b) { return b == BAND_24G; }
 
 extern int  g_gMode, g_band;
 extern bool g_ccOk, g_ccTried;
@@ -46,3 +51,5 @@ void drawSpectrum();
 void drawMonitor(uint32_t now);
 void drawCcMissing();
 void drawSensors(uint32_t now);
+void drawNrf24Spectrum();
+void drawNrf24Missing();

@@ -618,7 +618,7 @@ class Analyzer:
         self.top = -40.0
         self.gain = 120.0 / 8000.0
 
-    def frame(self, data):
+    def raw_frame(self, data):
         np, ch, NFFT = self.np, self.ch, self.NFFT
         m = data.mean(axis=1)
         self.mono = mono = np.concatenate((self.mono, m))[-NFFT:]
@@ -645,8 +645,13 @@ class Analyzer:
             stp = np.vstack([stp, np.zeros((64 - len(stp), ch), dtype=np.float32)])
         lr = stp if ch == 2 else np.repeat(stp, 2, axis=1)
         xy = np.clip(lr * gain, -127, 127).astype(np.int8)
-        return "PA %d %d %s %s %s %d\n" % (int(level * 10), hz, (bands * 255).astype(np.uint8).tobytes().hex(),
-                                           wave.tobytes().hex(), xy.tobytes().hex(), 1 if ch == 2 else 0)
+        packed = (bands * 255).astype(np.uint8).tobytes() + wave.tobytes() + xy.tobytes()
+        return int(level * 10), hz, (ch == 2), packed
+
+    def frame(self, data):
+        lv10, hz, stereo, packed = self.raw_frame(data)
+        return "PA %d %d %s %s %s %d\n" % (lv10, hz, packed[:32].hex(), packed[32:96].hex(),
+                                           packed[96:224].hex(), 1 if stereo else 0)
 
 
 class AudioTap:
@@ -655,6 +660,7 @@ class AudioTap:
 
     def __init__(self):
         self.port = None
+        self.on_audio = None
         self.want_until = 0.0                   # the stick wants sound until this time
         self.err_shown = False
         self.thread = None
@@ -748,7 +754,10 @@ class AudioTap:
                     data = np.frombuffer(raw, dtype=np.int16).astype(np.float32).reshape(-1, ch)
                 if self._device_changed(pyaudio, pa, name):
                     return                                   # speakers/headphones switched: reopen
-                self._emit(an.frame(data))
+                if self.on_audio:
+                    self.on_audio(*an.raw_frame(data))
+                else:
+                    self._emit(an.frame(data))
         finally:
             stream.stop_stream()
             stream.close()
@@ -793,7 +802,11 @@ class AudioTap:
                     an = Analyzer(np, rate, ch, self.NFFT)
                     while time.time() < self.want_until:
                         raw, _ = st.read(block)
-                        self._emit(an.frame(np.asarray(raw, dtype=np.float32).reshape(-1, ch)))
+                        d_arr = np.asarray(raw, dtype=np.float32).reshape(-1, ch)
+                        if self.on_audio:
+                            self.on_audio(*an.raw_frame(d_arr))
+                        else:
+                            self._emit(an.frame(d_arr))
             except Exception as e:
                 say("")
                 say("     [звук] ошибка: %s — пробую снова" % str(e)[:120])

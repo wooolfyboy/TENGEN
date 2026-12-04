@@ -100,6 +100,15 @@ tr.cl{cursor:pointer}tr.cl:hover td{background:var(--hov)}
  <button id="u-go" class="x" style="float:none" onclick="upload()" data-ru="ЗАГРУЗИТЬ">UPLOAD</button>
  <div class="bar" style="width:100%;height:10px;margin-top:14px"><i id="u-bar" style="width:0%"></i></div>
  <div id="u-st" class="mut" style="margin-top:8px"></div>
+</div>
+<div class="card">
+ <div class="lab" data-ru="обновление веб-интерфейса (webui)">web interface update (webui)</div>
+ <div class="kv" id="w-ver" style="margin:8px 0 12px"></div>
+ <div class="mut" style="margin-bottom:10px" data-ru="Выберите файл tengen_webui.bin (1 МБ). Перезагрузка не требуется.">Choose tengen_webui.bin (1 MB LittleFS bundle). No reboot required.</div>
+ <input type="file" id="w-f" accept=".bin" style="margin-bottom:10px;color:var(--steel)"><br>
+ <button id="w-go" class="x" style="float:none" onclick="uploadWui()" data-ru="ЗАГРУЗИТЬ WEBUI">UPLOAD WEBUI</button>
+ <div class="bar" style="width:100%;height:10px;margin-top:14px"><i id="w-bar" style="width:0%"></i></div>
+ <div id="w-st" class="mut" style="margin-top:8px"></div>
 </div></section>
 </main>
 <div id="modal" class="hide" onclick="if(event.target==this)closeM()"><div class="card" id="mc"></div></div>
@@ -210,7 +219,16 @@ async function sys(){const j=await info();if(!j)return;const b=j.bat;$('y-soc').
  $('y-dev').innerHTML=[[L('uptime','работает'),ago(j.up)],[L('chip temp','температура чипа'),j.chip+' °C'],[L('free memory','свободно памяти'),j.heap+L(' KB',' КБ')],[L('free PSRAM','свободно PSRAM'),j.psram+L(' KB',' КБ')],[L('connected','подключено'),j.cli],[L('network','сеть'),j.ssid],[L('firmware','прошивка'),j.build]].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('')}
 
 // ---------- update ----------
-async function ver(){try{const j=await J('/api/ver');$('u-ver').innerHTML=[[L('running','сейчас'),j.build],[L('slot','раздел'),j.slot],[L('max size','макс. размер'),(j.max/1048576).toFixed(1)+L(' MB',' МБ')]].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('')}catch(e){}}
+async function ver(){try{const j=await J('/api/ver');$('u-ver').innerHTML=[[L('running','сейчас'),j.build],[L('slot','раздел'),j.slot],[L('max size','макс. размер'),(j.max/1048576).toFixed(1)+L(' MB',' МБ')]].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('');
+ $('w-ver').innerHTML=[[L('status','статус'),j.webui?L('ready','готов'):L('missing / recovery','отсутствует')],[L('version','версия'),j.webuiSha?j.webuiSha.slice(0,12):'—'],[L('used','занято'),j.webuiTotal?Math.round((j.webuiUsed||0)/1024)+' / '+Math.round(j.webuiTotal/1024)+' KB':'—']].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('')}catch(e){}}
+function uploadWui(){const f=$('w-f').files[0];if(!f){$('w-st').textContent=L('choose tengen_webui.bin first','сначала выберите tengen_webui.bin');return}
+ $('w-go').disabled=true;const fd=new FormData();fd.append('webui',f,f.name);const x=new XMLHttpRequest();x.open('POST','/update-webui');
+ x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);$('w-bar').style.width=p+'%';$('w-st').textContent=L('uploading ','загрузка ')+p+'%'}};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+  if(j.ok){$('w-bar').style.width='100%';$('w-st').innerHTML=L('done — WebUI updated. <a href="/" style="color:var(--acc)">Open /full</a>','готово — WebUI обновлён. <a href="/" style="color:var(--acc)">Открыть</a>');ver()}
+  else{$('w-st').innerHTML='<span class="alert">'+L('failed: ','ошибка: ')+esc(j.err||x.status)+'</span>'}$('w-go').disabled=false};
+ x.onerror=()=>{$('w-st').innerHTML='<span class="alert">'+L('connection lost','связь потеряна')+'</span>';$('w-go').disabled=false};
+ $('w-st').textContent=L('uploading…','загрузка…');x.send(fd)}
 function upload(){const f=$('u-f').files[0];if(!f){$('u-st').textContent=L('choose a .bin file first','сначала выберите файл .bin');return}
  if(!confirm(L('Upload ','Загрузить ')+f.name+' ('+(f.size/1048576).toFixed(2)+L(' MB) and restart the device?',' МБ) и перезапустить устройство?')))return;
  gen++;$('u-go').disabled=true;const fd=new FormData();fd.append('fw',f,f.name);const x=new XMLHttpRequest();x.open('POST','/update');

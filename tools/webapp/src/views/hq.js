@@ -90,7 +90,12 @@ T.views.push({
     if (T.hqHolo) T.hqHolo.init(this);
     if (T.hqLoc) T.hqLoc.init(this);
     if (T.hqBB) T.hqBB.init(this);
-    this.cv.cv.addEventListener('pointerup', e => { if (this.sub !== 0) return; const h = T.hits.at(e.offsetX, e.offsetY); if (h && h.go) T.app.go(h.go); });
+    this.cv.cv.addEventListener('pointerup', e => {
+      if (this.sub !== 0) return;
+      const h = T.hits.at(e.offsetX, e.offsetY);
+      if (h && h.fn) h.fn();
+      else if (h && h.go) T.app.go(h.go);
+    });
     this.alUI();
     if (this.alBtn) this.alBtn.hidden = this.sub !== 0;
     if (T.hqBB) T.hqBB.onSub(this.sub);
@@ -290,9 +295,12 @@ T.views.push({
     if (sw > u * 18) {
       const live = T.Stream.mode === 'live' || T.Stream.mode === 'usb', poll = T.Stream.mode === 'poll' || T.Stream.mode === 'usbwait', s = S.st || {};
       const r = s.radio || '', srcs = ['b', 'w', 's', 'm', 'p', 'i', 'n'].filter(k => r.includes(k)).length;
+      const il = S.intelLive && S.intelLive();
+      const placeV = il ? (S.intelPlaceLabel() + (S.intel.placeKind === 'learned' ? ' ' + Math.round((S.intel.confidence || 0) * 100) + '%' : '')) : (srcs + ' / 7 ' + T.tr('ONLINE'));
+      const placeCol = il && S.intel.state === 'alert' ? E.red : il && S.intel.state === 'warn' ? E.or : E.or2;
       const cols = [
         ['MAGI·01 // ' + T.tr('STATUS 状態'), live ? '受信中' : poll ? '低速' : '断線', live ? E.grn : poll ? E.or2 : E.red, true],
-        ['MAGI·02 // ' + T.tr('SOURCES 系統'), srcs + ' / 7 ' + T.tr('ONLINE'), E.or2, false],
+        ['MAGI·02 // ' + (il ? T.tr('PLACE 場所') : T.tr('SOURCES 系統')), placeV, placeCol, false],
         ['MAGI·03 // ' + T.tr('DEVICE 機'), s.bat >= 0 ? 'BAT ' + s.bat + '%' + (s.usb ? ' ⚡' : '') : 'BAT —', s.bat >= 0 && s.bat <= 15 ? E.red : E.or2, false],
       ];
       const gap = u * 0.6, cw2 = (sw - gap * 2) / 3;
@@ -306,6 +314,18 @@ T.views.push({
           jp(g, v, px + u * 0.75, y + h * 0.82, h * 0.42, col, 'left');
           if (live && blink(t)) { font(g, h * 0.42, JP()); g.fillStyle = col; g.beginPath(); g.arc(px + u * 0.75 + g.measureText(v).width + u * 0.95, y + h * 0.66, u * 0.38, 0, T.TAU); g.fill(); }
         } else tx(g, v, px + u * 0.75, y + h * 0.80, h * 0.39, col, FT(), 'left', '600 ');
+        if (i === 1 && il && S.intel.placeId >= 1 && S.intel.placeId <= 12) {
+          T.hits.rect(px, y, cw2, h, {
+            fn: () => {
+              const cur = S.intelPlaceLabel();
+              const nn = window.prompt(T.tr('RENAME PLACE'), cur);
+              if (nn && nn.trim()) {
+                fetch(T.apiBase() + '/api/intel/place_rename?id=' + S.intel.placeId + '&n=' + encodeURIComponent(nn.trim()), { cache: 'no-store' })
+                  .then(rs => rs.json()).then(() => fetch(T.apiBase() + '/api/intel/state', { cache: 'no-store' }).then(r2 => r2.json()).then(S.onIntel)).catch(() => {});
+              }
+            }
+          });
+        }
       });
     }
   },
@@ -386,8 +406,8 @@ T.views.push({
       font(g, u * 0.72, FM()); tx(g, T.fit(g, id, w * 0.4), x + u * 0.6, ry, u * 0.72, col);
       if (!rem && s.t != null) tx(g, (s.t > 0 ? '+' : '') + s.t.toFixed(1) + '°' + (s.h != null ? ' ' + s.h + '%' : ''), x + w * 0.64, ry, u * 0.9, E.or2, FT(), 'right', '600 ');
       else tx(g, rem ? 'BTN ' + (s.btn ?? '—') : '—', x + w * 0.64, ry, u * 0.72, E.dim, FM(), 'right');
-      tx(g, fresh && blink(t, 2) ? 'NOW' : T.ago(s.ago), x + w - u * 0.6, ry, u * 0.72, fresh ? E.grn : E.or, FM(), 'right');
-      if (s.bat === 0) tx(g, 'BAT', x + w * 0.67, ry, u * 0.6, E.red);
+      tx(g, fresh && blink(t, 2) ? T.tr('NOW') : T.ago(s.ago), x + w - u * 0.6, ry, u * 0.72, fresh ? E.grn : E.or, FM(), 'right');
+      if (s.bat === 0) tx(g, T.tr('BAT'), x + w * 0.67, ry, u * 0.6, E.red);
       ry += u * 1.35;
     }
   },
@@ -457,7 +477,7 @@ T.views.push({
         tx(rg, String(deg).padStart(3, '0') + '°', lcx + rr * Math.cos(q), lcy + rr * Math.sin(q) + u * 0.22, u * 0.56, deg % 90 === 0 ? E.or2 : E.dim, FM(), 'center');
       }
 
-      ['-45', '-60', '-75', '-90'].forEach((s, i) => tx(rg, s + ' dBm', lcx + u * 0.35, lcy - R * (i + 1) / 5 - u * 0.35, u * 0.58, E.or));
+      ['-45', '-60', '-75', '-90'].forEach((s, i) => tx(rg, s + ' ' + T.tr('dBm'), lcx + u * 0.35, lcy - R * (i + 1) / 5 - u * 0.35, u * 0.58, E.or));
       const ly = rh - u * 0.75; let lx = u * 0.8;
       for (const [c, s] of [[E.grn, T.tr('SAVED 自')], [E.or2, T.tr('KNOWN 既')], [E.red, T.tr('NEW 新')], [E.cy, T.tr('◆ WI-FI AP')], [E.wht, T.tr('▲ 433 RF')]]) {
         rg.fillStyle = c; rg.beginPath(); rg.arc(lx + u * 0.25, ly - u * 0.25, u * 0.22, 0, T.TAU); rg.fill();
@@ -548,9 +568,11 @@ T.views.push({
     g.strokeStyle = E.or2; g.lineWidth = u * 0.14; g.stroke();
     jp(g, '眼', cx, cy + u * 0.42, u * 1.15, E.or2, 'center');
 
-    // Warning plate 接近警告
+    // Warning plate 接近警告 (semantic Intel alert preferred, proximity fallback)
+    const intelAl = S.intelLive && S.intelLive() && S.intel.alerts && S.intel.alerts.length
+      ? S.intel.alerts.slice().sort((a, b) => (b.sev - a.sev) || (b.id - a.id))[0] : null;
     const age = t - this.alertT;
-    if (age < 20 && this.alertTxt && S.cfg.al_plate) {
+    if ((intelAl || (age < 20 && this.alertTxt)) && S.cfg.al_plate) {
       const bw = Math.min(u * 15.5, w * 0.38), bh = u * 7.8, bx = x + w - bw - u * 0.8, by = y0 + u * 0.8;
       cutBox(g, bx, by, bw, bh, u * 0.7);
       g.fillStyle = E.plateBg; g.fill();
@@ -558,11 +580,35 @@ T.views.push({
       stripes(g, bx, by, bw, u * 0.58, E.red, u * 0.5); stripes(g, bx, by + bh - u * 0.58, bw, u * 0.58, E.red, u * 0.5);
       g.restore();
       cutBox(g, bx, by, bw, bh, u * 0.7); g.strokeStyle = E.red; g.lineWidth = u * 0.11; g.stroke();
-      if (age < 4 ? blink(t, 2) : true) jp(g, '接近警告', bx + u * 0.7, by + u * 3.35, u * 2.35, E.red, 'left');
-      tx(g, T.tr(this.alertTxt.tr ? 'TRACKER · NEARBY' : 'PROXIMITY · NEW DEVICE'), bx + u * 0.7, by + u * 4.55, u * 0.78, E.red, FT(), 'left', '600 ');
-      g.font = `500 ${u * 0.75}px ${FC()}`;
-      tx(g, T.fit(g, String(this.alertTxt.n), bw - u * 1.4), bx + u * 0.7, by + u * 5.75, u * 0.75, E.txt, FC(), 'left', '500 ');
-      tx(g, this.alertTxt.r + ' dBm · ' + Math.round(age) + 's ' + T.tr('AGO'), bx + u * 0.7, by + u * 6.8, u * 0.7, E.txt);
+      if (intelAl) {
+        if (blink(t, 2)) jp(g, '異常警報', bx + u * 0.7, by + u * 3.35, u * 2.35, E.red, 'left');
+        tx(g, T.tr(S.intelReason(intelAl.kind || intelAl.reasonKey)), bx + u * 0.7, by + u * 4.55, u * 0.78, E.red, FT(), 'left', '600 ');
+        g.font = `500 ${u * 0.75}px ${FC()}`;
+        tx(g, T.fit(g, String(intelAl.detail || S.intelPlaceLabel()), bw - u * 1.4), bx + u * 0.7, by + u * 5.75, u * 0.75, E.txt, FC(), 'left', '500 ');
+        tx(g, T.t('hq.sev', { place: S.intelPlaceLabel(), sev: intelAl.sev }), bx + u * 0.7, by + u * 6.8, u * 0.7, E.txt);
+      } else {
+        if (age < 4 ? blink(t, 2) : true) jp(g, '接近警告', bx + u * 0.7, by + u * 3.35, u * 2.35, E.red, 'left');
+        tx(g, T.tr(this.alertTxt.tr ? 'TRACKER · NEARBY' : 'PROXIMITY · NEW DEVICE'), bx + u * 0.7, by + u * 4.55, u * 0.78, E.red, FT(), 'left', '600 ');
+        g.font = `500 ${u * 0.75}px ${FC()}`;
+        tx(g, T.fit(g, String(this.alertTxt.n), bw - u * 1.4), bx + u * 0.7, by + u * 5.75, u * 0.75, E.txt, FC(), 'left', '500 ');
+        tx(g, T.t('hq.alert_age', { r: this.alertTxt.r, s: Math.round(age) }), bx + u * 0.7, by + u * 6.8, u * 0.7, E.txt);
+      }
+    }
+
+    // Room Snapshot pill button (bottom-right of radar above legend)
+    if (S.intelLive && S.intelLive()) {
+      const snapOn = !!S.intel.snapActive;
+      const sbw = u * 9.8, sbh = u * 1.65, sbx = x + w - sbw - u * 0.8, sby = y + h - u * 2.75;
+      cutBox(g, sbx, sby, sbw, sbh, u * 0.35);
+      g.fillStyle = snapOn ? 'rgba(105,255,110,.16)' : orA(0.08); g.fill();
+      g.strokeStyle = snapOn ? E.grn : E.or; g.lineWidth = 1; g.stroke();
+      tx(g, (snapOn ? '◉ ' + T.tr('SNAPSHOT ON') : '◎ ' + T.tr('ROOM SNAPSHOT')), sbx + sbw / 2, sby + sbh * 0.72, u * 0.64, snapOn ? E.grn : E.or2, FT(), 'center', '600 ');
+      T.hits.rect(sbx, sby, sbw, sbh, {
+        fn: () => {
+          fetch(T.apiBase() + '/api/intel/snapshot' + (snapOn ? '?clear=1' : ''), { cache: 'no-store' })
+            .then(rs => rs.json()).then(() => fetch(T.apiBase() + '/api/intel/state', { cache: 'no-store' }).then(r2 => r2.json()).then(S.onIntel)).catch(() => {});
+        }
+      });
     }
   },
 
@@ -646,20 +692,20 @@ T.views.push({
     jp(g, '近接', bx + u * 0.5, by + u * 1.2, u * 0.75, E.or2, 'left');
     tx(g, 'NFC' + (N ? ' · ' + T.ago((now - S.nfc.t) / 1000) + ' ' + T.tr('AGO') : S.nfc && S.nfc.err ? T.tr(' · NO READER') : T.tr(' · WAITING')), bx + u * 2.4, by + u * 1.2, u * 0.64, E.or2);
     if (N) {
-      g.font = `600 ${u * 1.45}px ${FT()}`; tx(g, T.fit(g, String(N.fam || 'CARD').toUpperCase(), bw - u), bx + u * 0.5, by + u * 2.85, u * 1.45, E.or2, FT(), 'left', '600 ');
+      g.font = `600 ${u * 1.45}px ${FT()}`; tx(g, T.fit(g, String(N.fam || T.tr('CARD')).toUpperCase(), bw - u), bx + u * 0.5, by + u * 2.85, u * 1.45, E.or2, FT(), 'left', '600 ');
       g.font = `500 ${u * 0.61}px ${FC()}`; tx(g, T.fit(g, (N.hint ? N.hint + ' · ' : '') + 'UID ' + (N.uid || '—') + (N.sak ? ' · SAK ' + N.sak : ''), bw - u), bx + u * 0.5, by + u * 3.95, u * 0.61, E.txt, FC(), 'left', '500 ');
     } else tx(g, T.tr('TOUCH A CARD TO TENGEN'), bx + u * 0.5, by + u * 2.8, u * 0.68, E.dim);
     T.hits.rect(bx, by, bw, bh, { go: 'probe' });
 
     const p = S.pc, py = y + h - u * 0.68;
-    tx(g, 'PC 機', bx, py, u * 0.65, E.txt);
-    const ps = p && p.live ? 'CPU ' + Math.round(p.cpu || 0) + '%' + (p.ram != null ? ' · RAM ' + Math.round(p.ram) + '%' : '') + (p.trk ? ' · ♪ ' + (p.trk.play ? 'PLAY' : 'PAUSE') : '') : 'OFFLINE';
+    tx(g, T.tr('PC') + ' 機', bx, py, u * 0.65, E.txt);
+    const ps = p && p.live ? 'CPU ' + Math.round(p.cpu || 0) + '%' + (p.ram != null ? ' · RAM ' + Math.round(p.ram) + '%' : '') + (p.trk ? ' · ♪ ' + T.tr(p.trk.play ? 'PLAY' : 'PAUSE') : '') : T.tr('OFFLINE');
     tx(g, ps, bx + bw, py, u * 0.65, p && p.live ? E.txt : E.dim, FM(), 'right');
   },
 
   wfPanel(g, x, y, w, h, u, dt) {
     const d = S.sens;
-    const y0 = panel(g, x, y, w, h, u, T.tr('433.92 MHz · PULSE FLOW'), '滝', d ? (d.pk || 0) + ' PKTS' : 'OFF');
+    const y0 = panel(g, x, y, w, h, u, T.tr('433.92 MHz · PULSE FLOW'), '滝', d ? T.t('hq.pkts', { n: d.pk || 0 }) : T.tr('OFF'));
     T.hits.rect(x, y, w, h, { go: 'sub' });
     const top = y0 + u * 0.3, H = y + h - top - u * 0.3, rowH = H / 5;
     g.fillStyle = K() ? '#111' : '#0a0502'; g.fillRect(x + 2, top, w - 4, H);
@@ -732,7 +778,7 @@ T.views.push({
     jp(g, '記録', x + u * 2.55, my, u * 1.18, E.or, 'left');
     let lx = x + u * 5.5;
     g.save(); g.beginPath(); g.rect(lx, y, w - (lx - x), h); g.clip();
-    const tagCol = { BLE: E.red, TRK: E.red, IN: E.grn, OUT: E.cy, PROX: E.or2, IR: E.cy, NFC: E.or2, '433': E.grn, SUB: E.red, PEAK: E.red, PC: E.txt, PWR: E.red };
+    const tagCol = { BLE: E.red, TRK: E.red, INT: E.red, IN: E.grn, OUT: E.cy, PROX: E.or2, IR: E.cy, NFC: E.or2, '433': E.grn, SUB: E.red, PEAK: E.red, PC: E.txt, PWR: E.red };
     const evList = (this.tmFr && T.hqBB) ? T.hqBB.activeEvents(this.tmFr.ts) : S.events.slice(0, 8);
     if (!evList.length) tx(g, T.tr('QUIET SO FAR'), lx, my, u * 0.78, E.dim);
     for (const ev of evList) {

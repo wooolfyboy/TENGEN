@@ -1,0 +1,16 @@
+.test_intel
+.test_intel.exe
+.test_radio_sched
+.test_radio_sched.exe
+.test_frame
+.test_frame.exe
+.test_trilat
+.test_trilat.exe
+.test_nrf24
+.test_nrf24.exe
+.test_webui
+.test_webui.exe
+.test_decoders
+.test_decoders.exe
+*.pdb
+*.obj

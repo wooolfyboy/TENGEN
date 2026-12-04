@@ -45,15 +45,17 @@ on the LilyGO T-Embed CC1101 Plus, on a tablet (TENGEN Tablet) and on a computer
 
 | | Section | What it shows |
 |:-:|---|---|
-| 📶 | **Bluetooth** | how many devices are nearby and what they are: phones, earbuds, watches, **item trackers**; radar, 3D city, BLE thermometers |
+| 📶 | **Bluetooth** | how many devices are nearby and what they are: phones, earbuds, watches, **item trackers**; AT-radar, BLE thermometers |
+| 🎯 | **Locator 2x** | 2-stick BLE room triangulation with an **M5StickC Plus** ("Ear #2") over ESP-NOW, 1-tap calibration |
 | 🛜 | **Wi-Fi** | networks around you, channel load, air activity, finding the spot with the best signal |
 | 📻 | **Sub-GHz** | 315 / 433 / 868 / 915 MHz: spectrum, waterfall, bursts; **433 MHz outdoor weather sensors** |
-| 🔦 | **IR · NFC** | "whose remote?" — protocol, brand, button code; "what card?" — card or tag type |
+| 🔦 | **IR · NFC** | "whose remote?" — protocol, brand, button code, **emergency IR shutdown**; "what card?" — card or tag type |
 | 🎙 | **Sound** | spectrum, 3D terrain, oscilloscope — from the microphone or from your computer's audio |
-| 🛰 | **HQ** | everything on one screen: radio horizon, alerts, sensors, sound, remotes and cards |
+| 🛰 | **HQ** | **Command** (all sources on one screen), **Holo 3D**, **Locator 3D**, **Archive** (Time-Machine), **Autopilot** |
+| 📓 | **Watch** | **Black Box** autonomous stealth RF recorder (PSRAM + LittleFS) with Time-Machine playback in HQ |
 | 💻 | **PC** | computer load, **now playing**, volume and track control |
 | 🌀 | **Gallery** | 4D hypercube, torus, Life, pendulum, **planetarium**, **the ISS above you**, radio weather |
-| ⚙️ | **Settings** | general, per section and **alerts** — the same on the device, tablet and computer |
+| ⚙️ | **Settings** | general, per section, **alerts** and **emergency** — the same on the device, tablet and computer |
 
 <div align="center">
 <img src="docs/screens.png" width="100%" alt="TENGEN screens">
@@ -66,7 +68,7 @@ on the LilyGO T-Embed CC1101 Plus, on a tablet (TENGEN Tablet) and on a computer
 |---|---|
 | **Device** | **LilyGO T-Embed CC1101 Plus** (ESP32-S3, 320×170 screen, wheel, CC1101, IR, PN532 NFC, microphone, speaker, LEDs, battery). The non-Plus T-Embed CC1101 works too, without the NFC section |
 | **To install** | a computer with **Chrome** or **Edge** and a USB-C cable — nothing to install |
-| **Optional** | an Android tablet or phone (TENGEN Tablet), any browser on the same Wi-Fi, or a computer with TENGEN Desktop (Windows, macOS, Linux) |
+| **Optional** | an Android tablet or phone (TENGEN Tablet), any browser on the same Wi-Fi, a computer with TENGEN Desktop (Windows, macOS, Linux), or an **M5StickC Plus** as "Ear #2" for 2-stick BLE triangulation |
 
 ## 🚀 Quick start
 
@@ -110,13 +112,10 @@ A section runs **only while it is open**: in the main menu the radios, microphon
 
 ### 📶 Bluetooth
 
-<div align="center"><img src="docs/city.gif" width="480" alt="Bluetooth City — 3D"></div>
-
 | Screen | What it shows |
 |---|---|
 | **Overview** | how many devices are nearby, the 2-minute trend, what the crowd is made of |
 | **Scope** | distance by signal strength; trackers highlighted |
-| **City** | 3D: devices are towers; closer means taller and nearer the center |
 | **Nearest** | the nearest device on a gauge, distance estimate, closer/farther ticks |
 | **Devices** | list; press for details: addresses, services, vendor, signal graph |
 | **Weather** | BLE thermometers: Xiaomi (PVVX/ATC), BTHome, Govee, Qingping, SwitchBot, Ruuvi |
@@ -133,6 +132,16 @@ A section runs **only while it is open**: in the main menu the radios, microphon
 - **Your own devices** can be named ("my AirPods") from the tablet or computer.
 
 </details>
+
+### 🎯 Locator 2x (Stereo BLE Triangulation)
+
+Pair the T-Embed with an **M5StickC Plus** running the ultra-low-power **Ear #2** firmware (`nodes/m5stickc_plus/`).
+Ear #2 scans BLE and streams RSSI snapshots over **ESP-NOW (Channel 6)** to the T-Embed, which matches devices,
+applies 1D Kalman filtering, and computes 2D room coordinates `(X, Z)` with a confidence radius.
+
+- **Wheel**: adjust baseline distance between Stick #1 and Stick #2 (1–12 m).
+- **Wheel press**: 1-tap **Reference Anchor calibration** (place a known phone between the sticks to calibrate antenna offset and room drift).
+- **HQ › Locator 3D** on a tablet or PC renders a live WebGL dual-source interference field, 3D receiver monoliths, filter modes (`ALL`, `2X ONLY`, `NEAR`), and device naming.
 
 ### 🛜 Wi-Fi
 
@@ -160,6 +169,7 @@ A section runs **only while it is open**: in the main menu the radios, microphon
 
 - **IR — "whose remote?"**: point a remote at TENGEN and press a button. Protocol (NEC, Samsung, Sony, RC5/RC6, LG…),
   likely brand, address and button code, waveform, press history.
+- **Emergency IR shutdown**: in **Settings › Emergency**, bind any remote button to trigger a countdown with siren and red LED strobe before deep sleep.
 - **NFC — "what card?"**: touch a card or tag. Type (MIFARE, NTAG, DESFire, FeliCa…), a hint ("transit card",
   "tag"), public tag records. **Bank cards: number and name are never read** — only "is it a payment card".
   The UID is partly hidden.
@@ -172,12 +182,24 @@ playing on the computer — clean, no microphone.
 
 ### 🛰 HQ
 
-One screen with everything: the radio horizon (Bluetooth, Wi-Fi, 433 MHz sensors), an air-activity level with a
-per-source breakdown, outdoor temperature, sound, the last remote and card, an event log. HQ is styled per theme.
+Five sub-views in the tablet/desktop UI (styled in Evangelion MAGI × Zen):
+
+- **Command**: everything on one screen — radio horizon (Bluetooth, Wi-Fi, 433 MHz sensors), air-activity level with per-source breakdown, outdoor temperature, sound, last remote and card, event log, and the **Time-Machine** archive scrubber.
+- **Holo 3D**: interactive 360° WebGL Sephirotic / AT-Field dome with toggleable RF layers and live event shockwaves.
+- **Locator 3D**: 2-stick stereo triangulation room view (when paired with M5StickC Plus Ear #2).
+- **Archive**: Black Box event log and telemetry replay from PSRAM + LittleFS.
+- **Autopilot**: Cinema Director mode that cycles through 3D/HUD views, hides chrome when idle, and jumps to live RF / IR / NFC / tracker events.
 
 **Alerts** are configurable: what counts as "near", when a new device or a tracker raises an alert, sensitivity,
 the attention and alarm thresholds, which sources count, blinking and the "接近警告" plate.
 The same settings live in Settings › Alerts on the device, tablet and computer, and behind the ⚙ button on the HQ screen.
+
+### 📓 Watch (Black Box)
+
+Autonomous stealth RF recorder ("Дозор") built on a PSRAM ring buffer + 2 MB LittleFS archive (`/bb/`):
+
+- **Stealth Watch**: when armed, periodically wakes BLE, Wi-Fi, Sub-GHz, and Sound to log 32-byte telemetry snapshots and 48-byte RF/probe events (15 s cycle on USB, 30 s on battery).
+- **Archive**: view recorded frames, events, and LittleFS usage on the device, or scrub through history with **Time-Machine** in **HQ › Command** and **HQ › Archive**.
 
 ### 🌀 Gallery
 
@@ -198,8 +220,8 @@ the device remembers them and keeps computing on its own, offline.</sub>
 <img src="docs/tablet_sections.jpg" width="100%" alt="TENGEN Tablet — Bluetooth city, Wi-Fi channels, Sub-GHz spectrum, sound, PC, gallery">
 </div>
 
-Every section at full screen resolution: a volumetric radar, the 3D city, Wi-Fi ridges, a deep Sub-GHz waterfall,
-sound terrain, HQ, the gallery. TENGEN sends only numbers; the tablet or computer draws everything —
+Every section at full screen resolution: a volumetric AT-radar, Holo 3D dome, Locator 3D room field, Wi-Fi ridges, a deep Sub-GHz waterfall,
+sound terrain, HQ, Black Box Archive, Cinema Autopilot, and the gallery. TENGEN sends only numbers; the tablet or computer draws everything —
 60 frames per second, no internet. The page is served **by the device itself**, so it always matches the
 firmware and updates together with it.
 
@@ -302,8 +324,9 @@ LEDs, battery). The non-Plus version works too, without the NFC section.
 <details>
 <summary><b>Can it find direction and exact distance?</b></summary>
 
-No. With a single antenna it can only tell "closer / farther", and meters are a rough estimate from signal
+With a single stick it can only tell "closer / farther", and meters are a rough estimate from signal
 strength — walls and bodies change it a lot. The angle on the radar is for visual clarity.
+To get 2D/3D room coordinates `(X, Z)`, use **Locator 2x** mode with a second **M5StickC Plus** ("Ear #2").
 
 </details>
 
@@ -387,13 +410,16 @@ Without a device: `python3 tools/webapp/mock.py page.html 8090 [ru] [kurenai]`.
 
 ```
 src/main.cpp              startup and main loop
-src/core/                 menu, display, themes, buttons, power, battery, settings, LEDs
+src/core/                 menu, display, themes, buttons, power, battery, settings, LEDs, blackbox
 src/ble/ src/wifi/        Bluetooth and Wi-Fi
+src/locator/              2-stick stereo BLE triangulation (ESP-NOW)
 src/subghz/               CC1101 (receive only): spectrum, monitor, 433 MHz sensors
 src/probe/                IR receiver and NFC (read only)
 src/audio/                microphone, spectrum, PC audio
 src/web/                  Wi-Fi access point, pages, API, OTA, USB link
+src/link/                 non-blocking PSRAM serial output queue
 src/pc/  src/gallery/     PC monitor; gallery, sky, globe, radio weather
+nodes/m5stickc_plus/      ultra-low-power "Ear #2" firmware for M5StickC Plus
 tools/webapp/             tablet page (EN/RU)
 tools/desktop/            TENGEN Desktop
 tools/flasher/            single-file flasher (esptool-js)

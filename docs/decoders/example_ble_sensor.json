@@ -1,0 +1,14 @@
+{
+  "type": "ble",
+  "name": "CustomEnv-BLE",
+  "ad_type": "0xFF",
+  "id16": "0xCAFE",
+  "min_len": 7,
+  "prefix": "A1B2",
+  "fields": {
+    "temp": { "off": 2, "size": 2, "signed": true, "be": true, "scale": 0.01 },
+    "hum":  { "off": 4, "size": 1 },
+    "batt": { "off": 5, "size": 1 },
+    "leak": { "off": 6, "size": 1, "bool_nz": true }
+  }
+}

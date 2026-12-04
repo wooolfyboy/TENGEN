@@ -8,6 +8,8 @@
 #include <math.h>
 #include "core/lang.h"
 #include "core/menu.h"
+#include "core/radio_sched.h"
+#include "core/event_bus.h"
 #include "core/theme.h"
 #include "core/battery.h"
 #include "core/settings.h"
@@ -21,12 +23,14 @@
 #include "pc/pc.h"
 #include "ble/ble.h"
 #include "wifi/wifi.h"
+#include "wifi/repeater.h"
 #include "subghz/subghz.h"
 #include "audio/audio.h"
 #include "probe/ir.h"
 #include "probe/nfc.h"
 #include "locator/locator.h"
 #include "core/blackbox.h"
+#include "intel/intel.h"
 
 // combined IR · NFC section so the main menu stays compact
 static int s_probeScr = 0;
@@ -68,7 +72,7 @@ static const Section probeSection = {
 };
 
 static const Section* const SECTIONS[] = {
-  &bleSection, &locatorSection, &wifiSection, &webSection, &watchSection, &pcSection,
+  &bleSection, &locatorSection, &wifiSection, &repeaterSection, &webSection, &watchSection, &pcSection,
   &gallerySection, &subghzSection, &soundSection, &probeSection, &settingsSection
 };
 static const int N_SECTIONS = sizeof(SECTIONS) / sizeof(SECTIONS[0]);
@@ -89,17 +93,25 @@ static void enterSection(int i) {
   s_cur = i;
   const Section* s = cur();
   ledsEvent(2);
+  if (s->radioMask) {
+    radioLease(RC_UI, s->radioMask, RP_NORMAL);
+    radioSchedTick(millis());
+  }
   s->enter();
   s_sub = s->nScreens > 0;
   if (s_sub) s_subSel = s->screenNow();
+  eventBus().publish(BusEvent{ EV_SECTION_CHANGED, millis(), (int32_t)i, 1, s });
 }
 
 static void goMain() {
   const Section* s = cur();
   if (s) s->leave();
+  radioRelease(RC_UI);
+  radioSchedTick(millis());
   s_menuSel = s_cur;
   s_cur = -1;
   s_sub = false;
+  eventBus().publish(BusEvent{ EV_SECTION_CHANGED, millis(), -1, 0, nullptr });
 }
 
 void navOpen(const Section* target) {
@@ -284,21 +296,38 @@ static void drawMainMenuHud() {
   for (int k = 0; k < 3; k++) {
     spr.drawLine(8 + k * 4, 13, 11 + k * 4, 5, acc);
   }
-  char buf[40];
+  char buf[40], batBuf[12] = "";
   snprintf(buf, sizeof(buf), L("TENGEN · MAGI  %02d/%02d", "TENGEN · MAGI  %02d/%02d"), s_menuSel + 1, N_SECTIONS);
   spr.setTextDatum(TL_DATUM);
   spr.setTextColor(hot);
   txt(buf, 23, 5, 1);
+  int leftEnd = 23 + txtW(buf, 1) + 6;
+  int rightStart = W - 8;
 
   if (g_bat.ok) {
     uint16_t bc = g_bat.soc <= 20 ? C_ALERT() : acc;
-    snprintf(buf, sizeof(buf), "%d%%", g_bat.soc);
+    snprintf(batBuf, sizeof(batBuf), "%d%%", g_bat.soc);
+    rightStart = W - 44 - txtW(batBuf, 1) - 6;
     spr.setTextDatum(TR_DATUM);
     spr.setTextColor(bc);
-    txt(buf, W - 44, 5, 1);
+    txt(batBuf, W - 44, 5, 1);
     for (int i = 0; i < 5; i++) {
       bool on = g_bat.soc > i * 20;
       spr.fillRect(W - 40 + i * 7, 5, 5, 8, on ? bc : lineCol);
+    }
+  }
+
+  {
+    IntelState ist = intelCurrentState();
+    int avail = rightStart - leftEnd;
+    if ((intelActivePlaceId() != PLACE_UNKNOWN || ist >= IS_WARN) && avail >= 24) {
+      char pName[28], pFit[28];
+      intelActivePlaceName(pName, sizeof pName);
+      uint16_t pCol = ist == IS_ALERT ? C_ALERT() : (ist >= IS_WARN ? hot : acc);
+      fitText(pName, pFit, sizeof pFit, avail, 1);
+      spr.setTextDatum(TC_DATUM);
+      spr.setTextColor(pCol);
+      txt(pFit, (leftEnd + rightStart) / 2, 5, 1);
     }
   }
 

@@ -27,6 +27,12 @@ args = [
     # tray, popups, widget (see docs/tech/en/05-applications.md, section 3.4)
     "--paths", HERE,
     "--hidden-import", "events",
+    "--hidden-import", "bridge",
+    "--hidden-import", "macros",
+    "--hidden-import", "i18n_desktop",
+    "--hidden-import", "proto",
+    "--hidden-import", "transport",
+    "--hidden-import", "audit",
     "--hidden-import", "overlay",
     "--hidden-import", "overlay_html",
     "--collect-submodules", "pystray",

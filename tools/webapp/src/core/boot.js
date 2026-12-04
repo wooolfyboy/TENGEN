@@ -42,8 +42,8 @@ T.boot = (first) => {
     g.clearRect(0, 0, W, H);
     g.fillStyle = `rgba(${T.RGB.bg},${0.94 - 0.12 * eo})`; g.fillRect(0, 0, W, H);  // the live city shows faintly through the curtain
     const cx = W / 2, cy = H / 2, portrait = H > W;
-    T.txt(g, '// SELECT DEVICE', cx, cy - u * (portrait ? 17 : 11), u * 1.9, T.C.acc, 't', 'center');
-    T.txt(g, 'CITY IS WARMING UP · ' + T.S.dev.size + ' DEVICES', cx, cy - u * (portrait ? 15 : 9), u * 0.9, T.C.label, 'm', 'center');
+    T.txt(g, T.tr('// SELECT DEVICE'), cx, cy - u * (portrait ? 17 : 11), u * 1.9, T.C.acc, 't', 'center');
+    T.txt(g, T.t('boot.city_warming', { n: T.S.dev.size }), cx, cy - u * (portrait ? 15 : 9), u * 0.9, T.C.label, 'm', 'center');
     const pw = portrait ? Math.min(W * 0.7, u * 22) : Math.min(W * 0.3, u * 20), ph = portrait ? u * 11 : u * 14, gap = u * 2.5;
     const items = [{ id: 'phone', t: 'LITE', s: 'light page · phone' }, { id: 'tablet', t: 'FULL', s: 'full scene · tablet' }];
     picks = items.map((it, i) => {
@@ -59,7 +59,7 @@ T.boot = (first) => {
       if (p.id === 'phone') device(sx - u * 1.6, sy - u * 2.9, u * 3.2, u * 5.8, u * 0.6, col);
       else device(sx - u * 4.2, sy - u * 2.7, u * 8.4, u * 5.4, u * 0.6, col);
       T.txt(g, p.t, sx, p.y + p.h * 0.8, u * 2, on ? T.C.hot : T.C.label, 't', 'center');
-      T.txt(g, p.s.toUpperCase(), sx, p.y + p.h * 0.8 + u * 1.4, u * 0.8, T.C.dim, 'm', 'center');
+      T.txt(g, T.tr(p.s).toUpperCase(), sx, p.y + p.h * 0.8 + u * 1.4, u * 0.8, T.C.dim, 'm', 'center');
       g.globalAlpha = 1;
     }
   };
@@ -92,8 +92,8 @@ T.boot = (first) => {
     const bw = Math.min(W * 0.66, u * 46), x = cx - bw / 2, sz = u * 3.4, gap = u * 1.1;
     const barX = x + sz + gap, barW = bw - 2 * (sz + gap), barY = cy - u * 0.55, ready = L.bar > 0.97;
     T.header(g, x, cy - u * 8.6, bw, u, 'Starting', view.title, false);
-    T.txt(g, 'v' + T.VERSION + (T.native ? ' · app' : ''), W - u, H - u, u * 0.7, T.C.dim, 'm', 'right');
-    T.txt(g, 'INITIALIZING', barX, cy - u * 1.6, u * 0.8, T.C.dim);
+    T.txt(g, T.native ? T.t('boot.ver_app', { v: T.VERSION }) : ('v' + T.VERSION), W - u, H - u, u * 0.7, T.C.dim, 'm', 'right');
+    T.txt(g, T.tr('INITIALIZING'), barX, cy - u * 1.6, u * 0.8, T.C.dim);
     T.txt(g, Math.round(L.bar * 100) + '%', barX + barW, cy - u * 1.35, u * 1.9, T.C.hot, 't', 'right');
     T.drawSealChar(g, x, cy - sz / 2, sz, '天', T.C.acc, true);
     T.drawSealChar(g, x + bw - sz, cy - sz / 2, sz, '眼', ready ? T.C.acc : T.C.dim, ready);
@@ -102,19 +102,19 @@ T.boot = (first) => {
     L.steps.forEach((s, i) => {
       const done = i < L.step, cur = i === L.step, bad = done && s.ok === false;
       const col = bad ? T.C.alert : done ? T.C.acc : cur ? T.C.hot : T.C.dim;
-      const note = done ? (bad ? 'skipped' : 'ok') : cur ? ((now / 300 | 0) % 2 ? '…' : '') : '';
+      const note = done ? T.tr(bad ? 'skipped' : 'ok') : cur ? ((now / 300 | 0) % 2 ? '…' : '') : '';
       if (horiz) {                                         // in a row under the bar: diamond, code, what is being brought up
         const cw = barW / L.steps.length, sx = barX + cw * i + cw / 2;
         T.diamond(g, sx, sy0, u * 0.36, col, done || cur);
-        T.txt(g, s[0], sx, sy0 + u * 1.6, u * 0.85, done || cur ? T.C.hot : T.C.dim, 'm', 'center');
-        T.txt(g, s[1], sx, sy0 + u * 2.7, u * 0.72, done ? T.C.label : cur ? T.C.hot : T.C.dim, 'c', 'center');
+        T.txt(g, T.tr(s[0]), sx, sy0 + u * 1.6, u * 0.85, done || cur ? T.C.hot : T.C.dim, 'm', 'center');
+        T.txt(g, T.tr(s[1]), sx, sy0 + u * 2.7, u * 0.72, done ? T.C.label : cur ? T.C.hot : T.C.dim, 'c', 'center');
         T.txt(g, note, sx, sy0 + u * 3.7, u * 0.7, bad ? T.C.alert : T.C.dim, 'm', 'center');
         if (i < L.steps.length - 1) { g.fillStyle = done ? `rgba(${T.RGB.acc},.4)` : T.C.line; g.fillRect(sx + u * 0.7, sy0 - 0.5, cw - u * 1.4, 1); }
       } else {                                             // narrow (phone): as a list
         const y = sy0 + i * u * 1.5;
         T.diamond(g, x + u * 0.4, y - u * 0.3, u * 0.32, col, done || cur);
-        T.txt(g, s[0], x + u * 1.4, y, u * 0.9, done || cur ? T.C.hot : T.C.dim);
-        T.txt(g, s[1] + (note ? ' · ' + note : ''), x + u * 6.5, y, u * 0.9, bad ? T.C.alert : done ? T.C.label : cur ? T.C.hot : T.C.dim, 'c');
+        T.txt(g, T.tr(s[0]), x + u * 1.4, y, u * 0.9, done || cur ? T.C.hot : T.C.dim);
+        T.txt(g, T.tr(s[1]) + (note ? ' · ' + note : ''), x + u * 6.5, y, u * 0.9, bad ? T.C.alert : done ? T.C.label : cur ? T.C.hot : T.C.dim, 'c');
       }
     });
     if (L.step >= 5 && L.bar > 0.985) {
@@ -186,7 +186,7 @@ T.boot = (first) => {
       T.drawSeal(g, sx, sy, sealH, sealCol);
       if (k < 1) { const gg = u * (0.3 + k * 2); g.strokeStyle = `rgba(${T.RGB.hot},${0.6 * (1 - k)})`; g.strokeRect(sx - gg, sy - gg, sw2 + 2 * gg, sealH + 2 * gg); }
     }
-    if (t >= 1700) { const k = Math.min(SUB.length, (t - 1700) / 14 | 0); T.txt(g, SUB.slice(0, k) + ((t / 120 | 0) & 1 && k < SUB.length ? '_' : ''), cx, cy + bh / 2 - u * 1.2, u * 1.05, T.C.label, 'm', 'center'); }
+    if (t >= 1700) { const sub = T.tr(SUB), k = Math.min(sub.length, (t - 1700) / 14 | 0); T.txt(g, sub.slice(0, k) + ((t / 120 | 0) & 1 && k < sub.length ? '_' : ''), cx, cy + bh / 2 - u * 1.2, u * 1.05, T.C.label, 'm', 'center'); }
     // the sweep wipes it
     const wp = seg(t, 2350, MS);
     if (wp > 0) { const y = eo(wp) * (H + 6); g.fillStyle = T.C.bg; g.fillRect(0, 0, W, Math.min(y, H)); g.fillStyle = T.C.hot; g.fillRect(0, y, W, 2); g.fillStyle = T.C.acc; g.fillRect(0, y - 2, W, 1); g.fillRect(0, y + 3, W, 1); }

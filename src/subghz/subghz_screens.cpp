@@ -3,6 +3,7 @@
 //  All screens are built from core/ui.h components on a common grid.
 // ============================================================
 #include "subghz/subghz_model.h"
+#include "subghz/nrf24_scan.h"
 #include "core/lang.h"
 #include "subghz/sensors.h"
 #include "core/timeutil.h"
@@ -87,7 +88,8 @@ void drawMonitor(uint32_t now) {
   spr.fillSprite(C_BG());
   int cur = g_monN ? g_mon[g_monN - 1] : -120;
   snprintf(buf, sizeof(buf), L("%d dBm  ·  %s", "%d дБм  ·  %s"), cur, g_burst ? L("signal!", "сигнал!") : L("quiet", "тихо"));
-  char title[48]; snprintf(title, sizeof(title), L("Monitor %.2f", "Монитор %.2f"), BANDS[g_band].mon);
+  const Band& b = BANDS[subBandIs24G(g_band) ? BAND_433 : g_band];
+  char title[48]; snprintf(title, sizeof(title), L("Monitor %.2f", "Монитор %.2f"), b.mon);
   uiHeader(title, buf, g_burst);
 
   // signal strip (~6 s), noise line and trigger threshold
@@ -135,6 +137,77 @@ void drawMonitor(uint32_t now) {
     spr.setTextColor(UI_DIM());
     txt(L("PRESS A CAR KEY OR GATE REMOTE NEARBY", "НАЖМИТЕ РЯДОМ БРЕЛОК ИЛИ ПУЛЬТ ВОРОТ"), tx, ly + 14, 1);
   }
+  uiFooter(L("wheel: screens  ·  click: band", "колесо: экраны · нажать: полоса"), L("side: back", "кнопка: назад"));
+  present();
+}
+
+// ============================================================
+//  2.4 GHz WIDEBAND SPECTRUM (nRF24L01+, receive-only)
+// ============================================================
+void drawNrf24Missing() {
+  char buf[48];
+  spr.fillSprite(C_BG());
+  uiHeader(L("Spectrum 2.4 GHz", "Спектр 2.4 ГГц"), L("not found", "не найден"), true);
+  snprintf(buf, sizeof(buf), L("SPI CS 44 · CE 43 · status 0x%02X", "SPI CS 44 · CE 43 · статус 0x%02X"), g_nrfStatus);
+  uiEmpty(L("nRF24L01+ not found", "nRF24L01+ не найден"), buf);
+  uiFooter(L("click: band", "нажать: полоса"), L("side: back", "кнопка: назад"));
+  present();
+}
+
+void drawNrf24Spectrum() {
+  const Nrf24Spectrum& sp = nrf24Spec();
+  int W = spr.width();
+  char buf[56];
+  spr.fillSprite(C_BG());
+
+  uint16_t pkMhz = nrf24ChanMhz(sp.peakCh);
+  snprintf(buf, sizeof(buf), L("peak %u MHz · %u%%", "пик %u МГц · %u%%"),
+           (unsigned)pkMhz, (unsigned)sp.peakDutyPct);
+  uiHeader(L("Spectrum 2.4 GHz", "Спектр 2.4 ГГц"), buf, sp.widebandAlert || sp.peakDutyPct >= 70);
+
+  int pl = UI_M + 4, pr = W - UI_M - 4, pt = UI_TOP, pb = UI_TOP + 54;
+  auto px = [&](int i) { return pl + i * (pr - pl) / (NRF_CH_COUNT - 1); };
+  auto py = [&](int db) { int c = constrain(db, -110, -40); return pb - (c + 110) * (pb - pt) / 70; };
+  uiFrame(pl, pt, pr - pl + 1, pb - pt + 1, UI_LINE());
+
+  for (int db = -100; db <= -50; db += 10)
+    for (int x = pl + 4; x < pr - 3; x += 4) spr.drawPixel(x, py(db), UI_LINE());
+
+  // Subtle Wi-Fi Ch 1 (2412), Ch 6 (2437), Ch 11 (2462), Ch 13 (2472) markers
+  static const uint8_t kWifiCh[] = { 12, 37, 62, 72 };
+  for (uint8_t c : kWifiCh) {
+    int wx = px(c);
+    for (int y = pt + 3; y < pb - 1; y += 5) spr.drawPixel(wx, y, UI_DIM());
+  }
+
+  for (int i = 1; i < NRF_CH_COUNT; i++)
+    spr.drawLine(px(i - 1), py(sp.peakDbm[i - 1]), px(i), py(sp.peakDbm[i]), UI_DIM());
+  for (int i = 0; i < NRF_CH_COUNT; i++) {
+    int x = px(i), y = py(sp.curDbm[i]);
+    spr.drawFastVLine(x, y, pb - y, scale565(heat(sp.curDbm[i] + 10), 25));
+  }
+  for (int i = 1; i < NRF_CH_COUNT; i++)
+    spr.drawLine(px(i - 1), py(sp.curDbm[i - 1]), px(i), py(sp.curDbm[i]),
+                 heat(max(sp.curDbm[i - 1], sp.curDbm[i]) + 10));
+
+  int mx = px(sp.peakCh), my = py(sp.curDbm[sp.peakCh]);
+  for (int y = pt + 2; y < pb; y += 3) spr.drawPixel(mx, y, C_ACC());
+  spr.fillTriangle(mx, my - 3, mx - 4, my - 9, mx + 4, my - 9, C_ACC());
+
+  // Waterfall: newest rows on top
+  int wt = pb + 4, wh = UI_BOTTOM - wt - 8;
+  for (int r = 0; r < sp.wfCount && r < wh; r++) {
+    int row = (sp.wfHead - 1 - r + NRF_WF_ROWS) % NRF_WF_ROWS;
+    for (int i = 0; i < NRF_CH_COUNT; i++) {
+      int x0 = px(i), x1 = (i + 1 < NRF_CH_COUNT) ? px(i + 1) : pr + 1;
+      if (sp.wf) spr.drawFastHLine(x0, wt + r, max(1, x1 - x0), wfColor(sp.wf[row][i]));
+    }
+  }
+
+  spr.setTextColor(UI_DIM());
+  spr.setTextDatum(TL_DATUM); txt("2400", pl, UI_BOTTOM - 6, 1);
+  spr.setTextDatum(TC_DATUM); txt(L("CH1·6·11  ISM", "К1·6·11  ISM"), W / 2, UI_BOTTOM - 6, 1);
+  spr.setTextDatum(TR_DATUM); txt("2525", pr, UI_BOTTOM - 6, 1);
   uiFooter(L("wheel: screens  ·  click: band", "колесо: экраны · нажать: полоса"), L("side: back", "кнопка: назад"));
   present();
 }
@@ -226,7 +299,8 @@ void drawSensors(uint32_t now) {
   int W = spr.width();
   char buf[48];
   spr.fillSprite(C_BG());
-  char title[48]; snprintf(title, sizeof(title), L("Sensors %.2f", "Датчики %.2f"), BANDS[g_band].mon);
+  const Band& b = BANDS[subBandIs24G(g_band) ? BAND_433 : g_band];
+  char title[48]; snprintf(title, sizeof(title), L("Sensors %.2f", "Датчики %.2f"), b.mon);
   bool fresh = g_sensLast.valid && msSince(now, g_sensLast.ms) < 1500;
   if (g_sensN) snprintf(buf, sizeof buf, L("%d heard%s", "услышано %d%s"), g_sensN, fresh ? L("  · rx", "  · приём") : "");
   else snprintf(buf, sizeof buf, "%s", fresh ? L("rx", "приём") : L("listening", "слушаю"));
@@ -259,7 +333,7 @@ void drawSensors(uint32_t now) {
     spr.setTextDatum(TR_DATUM);
     if (r.kind == OOK_REMOTE) {
       spr.setTextColor(old ? UI_DIM() : C_HOT());
-      if (r.btn) snprintf(buf, sizeof buf, L("BTN %d", "КН %d"), r.btn); else strcpy(buf, L("PRESS", "НАЖАТИЕ"));
+      if (r.btn) snprintf(buf, sizeof buf, L("BTN %d", "КН %d"), r.btn); else strlcpy(buf, L("PRESS", "НАЖАТИЕ"), sizeof(buf));
       txt(buf, 172, y + 4, 1);
     } else {
       snprintf(buf, sizeof buf, "%.1f", r.t);

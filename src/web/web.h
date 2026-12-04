@@ -4,6 +4,7 @@
 #pragma once
 #include "core/section.h"
 
+struct FrameHeader;
 extern const Section webSection;
 
 // screen (web_screen.cpp) is separate so the simulator can use it
@@ -14,6 +15,8 @@ void drawWebOta(const WebView& v, int pct, const char* err);
 struct WebLink { int tablets; const char* streams; uint32_t bps; uint32_t sent; };   // streams: "BLE  WX  SND"; bps in bytes/s
 void drawWebLink(const WebLink& l, uint32_t now);   // firmware upload: -2 error, 0..100
 
-// PC app over USB ("@..." lines on the same wire as the PC monitor)
+// PC app over USB ("@..." lines or binary COBS+CBOR frames on the same wire as the PC monitor)
 void webLinkLine(char* s);                         // line from the PC (passed in by pc.cpp)
+void webLinkFrame(const FrameHeader& hdr, const uint8_t* payload, size_t len);
+bool webLinkIsBinary();
 void webLinkPump();                                // every loop(): page in chunks + USB queue

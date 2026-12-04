@@ -76,7 +76,7 @@ TENGEN — «радиообозреватель» только на приём �
    периферии).
 4. `Serial` с увеличенными буферами (RX 2048, TX 8192), 115200, нативный USB-CDC.
 5. `inputBegin`, `displayBegin`, `ledsBegin`, `settingsBegin`, `batBegin`, `bootScreen`, `bleBegin`,
-   `audioBegin`, `satBegin`, `navBegin`, первый `navDraw`.
+   `audioBegin`, `satBegin`, `irBegin`, `bbBegin`, `navBegin`, первый `navDraw`.
 6. `crumbWatchdogStart()` — сторожевой таймер включается только теперь, чтобы медленная анимация загрузки
    его не сработала.
 
@@ -104,8 +104,8 @@ TENGEN — «радиообозреватель» только на приём �
 | 4 | `ledsTick()`, `batTick(now)` | анимация LED; опрос батареи раз в 2 с |
 | 5 | `pcPoll(now)` | прочитать строки из USB (не больше 2048 байт за проход), передать монитору ПК или `@`-каналу |
 | 6 | `webLinkPump()` | отправка страницы кусками и очередь записи в USB |
-| 7 | `navTick(now)` | `tick()` открытого раздела (сканы, развёртки, веб-сервер) |
-| 8 | `powerIdleTick(now)`, `confirmFirmware(now)` | автозатемнение, подтверждение OTA |
+| 7 | `navTick(now)` | `tick()` открытого раздела (сканы, развёртки, Локатор 2x, веб-сервер) |
+| 8 | `bbTick(now)`, `powerIdleTick(now)`, `confirmFirmware(now)` | Чёрный ящик / цикл Дозора, автозатемнение, подтверждение OTA |
 | 9 | отрисовка (если прошёл интервал кадра) | `bleUpdate`, `navDraw` (или шкала удержания питания), `settingsAutosave` |
 | 10 | `perfLoop`, `perfTick`, `delay(5)` | статистика времени; пауза 5 мс |
 
@@ -160,7 +160,7 @@ TENGEN — «радиообозреватель» только на приём �
 
 `src/core/menu.cpp` хранит состояние (`s_cur` — открытый раздел или -1, `s_menuSel`, `s_sub`, `s_subSel`) и
 раздаёт ввод: `navClick`, `navRotate`, `navBack`, `navTick`, `navDraw`. Порядок карточек — массив
-`SECTIONS[]` (Bluetooth, Wi-Fi, Sub-GHz, Sound, IR, NFC, Web, PC, Gallery, Settings). В главном меню видно 5
+`SECTIONS[]` (Bluetooth, Локатор, Wi-Fi, Web, Дозор, PC, Gallery, Sub-GHz, Sound, ИК·NFC, Settings). В главном меню видно 5
 карточек, лента прокручивается вслед за выбором. `navOpen(const Section*)` позволяет открыть раздел из кода
 вне меню — так приложение для ПК открывает Web при подключении по USB.
 
@@ -189,10 +189,12 @@ Wi-Fi.
 | Ресурс | Включается | Выключается |
 |---|---|---|
 | Bluetooth-скан | `bleEnter()` -> `bleRadioOn()` | `bleLeave()` -> `bleRadioOff()` |
+| Локатор 2x | `locEnter()` -> Wi-Fi канал 6 + ESP-NOW + NimBLE | `locLeave()` -> ESP-NOW и радио выкл. |
 | Wi-Fi скан / захват | `wifiEnter()` (сначала гасит BLE: «одна антенна на двоих»); захват пакетов только на экранах, которым он нужен (Activity, Clients) | `wifiLeave()`: `promOff()`, `wifiRadioOff()` |
+| Дозор (Чёрный ящик) | `bbTick()` периодически будит BLE, Wi-Fi, Sub-GHz, Звук (15 с от USB / 30 с от батареи) при постановке на охрану | гасит радио между циклами и при снятии с охраны |
 | CC1101 | `subEnter()` (инициализация при первом использовании, переключатель антенны по диапазону) | `subLeave()`: остановка приёма 433 МГц, `ccSleep()` (SPWD) |
 | Микрофон (PDM, I2S0) | раздел Sound открыт | раздел Sound закрыт |
-| ИК-приёмник, PN532 | раздел IR / NFC открыт | раздел закрыт |
+| ИК-приёмник, PN532 | раздел IR / NFC открыт (ИК также слушает в фоне для экстренного отключения) | раздел закрыт |
 | LED-индикация событий | только внутри раздела Bluetooth (`navActive(&bleSection)`) | `ledsOff()` при выходе |
 
 Исключение — **раздел Web**. Он поднимает точку доступа (режим Wi-Fi `AP_STA`, канал 6, до 4 станций), а

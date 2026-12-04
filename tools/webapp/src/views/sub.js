@@ -56,7 +56,7 @@ void main(){
 })();
 
 (() => {
-const BANDS = ['315', '433.92', '868', '915'];
+const BANDS = ['315', '433.92', '868', '915', '2.4G'];
 const lvl = v => T.clamp((v + 120 - 10) / 70);          // like wfColor on the stick
 const ROWS = 36, BINS = 96;
 
@@ -65,7 +65,7 @@ T.views.push({
   want() { return this.sub === 2 ? 'sens' : `sub&sm=${this.sub}&sb=${this.band}`; },
   mount(main) {
     try { const b = localStorage.getItem('sub_band'); this.band = b != null ? +b : 1; } catch (e) { this.band = this.band ?? 1; }
-    if (!(this.band >= 0 && this.band < 4)) this.band = 1;
+    if (!(this.band >= 0 && this.band < 5)) this.band = 1;
     this.root = T.el('div', 'view');
     const st = T.el('div', 'stage'); this.root.appendChild(st);
     this.cv = T.canvas(st); main.appendChild(this.root);
@@ -77,17 +77,22 @@ T.views.push({
   },
   unmount() { this.cv.dispose(); this.root.remove(); },
   reset() { S.subWf.length = 0; S.sub = null; this.peak.fill(-120); },
-  onSub(i) { this.sub = i; this.reset(); },
+  onSub(i) {
+    this.sub = i;
+    if (i !== 0 && this.band === 4) { this.band = 1; try { localStorage.setItem('sub_band', 1); } catch (e) {} }
+    this.reset();
+  },
   setBand(i) {
     if (i === this.band) return;
     this.band = i; try { localStorage.setItem('sub_band', i); } catch (e) {}
     this.reset(); T.app.rewant();
   },
   chips(g, w, u, m, y) {                                   // band selection - right under the header
-    const cw = u * 5.2, chh = u * 1.9, gap = u * 0.4;
-    let x = w - m - BANDS.length * cw - (BANDS.length - 1) * gap;
-    T.txt(g, 'BAND MHZ', x - u * 0.8, y + chh * 0.66, u * 0.7, T.C.dim, 'm', 'right');
-    BANDS.forEach((b, i) => {
+    const list = this.sub === 0 ? BANDS : BANDS.slice(0, 4);
+    const cw = list.length > 4 ? u * 4.5 : u * 5.2, chh = u * 1.9, gap = u * 0.35;
+    let x = w - m - list.length * cw - (list.length - 1) * gap;
+    T.txt(g, T.tr('BAND MHZ'), x - u * 0.8, y + chh * 0.66, u * 0.7, T.C.dim, 'm', 'right');
+    list.forEach((b, i) => {
       const on = i === this.band;
       T.cutPath(g, x, y, cw, chh, u * 0.5);
       g.fillStyle = on ? `rgba(${T.RGB.acc},.14)` : `rgba(${T.RGB.bg},.5)`; g.fill();
@@ -105,16 +110,19 @@ T.views.push({
     const u = T.unit(w, h), m = u * 1.6, y0 = 50;
     if (this.sub === 2) { this.sensors(g, w, h, u, m, y0, dt); T.finish(g, w, h); return; }
     const d = S.sub;
-    const title = (this.sub ? 'Monitor ' : 'Spectrum ') + BANDS[this.band];
+    const is24 = this.sub === 0 && this.band === 4;
+    const title = is24 ? 'Spectrum 2.4 GHz' : ((this.sub ? 'Monitor ' : 'Spectrum ') + BANDS[this.band]);
     if (!d || d.mode !== this.sub) {
       T.header(g, m, y0, w - 2 * m, u, title, 'waiting');
       this.chips(g, w, u, m, y0 + u * 3);
-      T.emptyState(g, w, h, u, 'WAITING', 'starting CC1101 receiver');
+      T.emptyState(g, w, h, u, 'WAITING', is24 ? 'starting nRF24L01+ 2.4 GHz scanner' : 'starting CC1101 receiver');
       T.finish(g, w, h); return;
     }
     if (!d.ok) {
-      T.header(g, m, y0, w - 2 * m, u, 'Sub-GHz', 'radio not found', true);
-      T.emptyState(g, w, h, u, 'NO RADIO', 'CC1101 not found', true);
+      const d24 = d.band === 4 || is24;
+      T.header(g, m, y0, w - 2 * m, u, d24 ? 'Spectrum 2.4 GHz' : 'Sub-GHz', 'radio not found', true);
+      this.chips(g, w, u, m, y0 + u * 3);
+      T.emptyState(g, w, h, u, 'NO RADIO', d24 ? 'nRF24L01+ not found (GPIO44)' : 'CC1101 not found', true);
       T.finish(g, w, h); return;
     }
     if (this.sub === 0) this.spectrum(g, w, h, u, m, y0, dt, d, title);
@@ -173,6 +181,8 @@ void main(){
   // ---------- SPECTRUM: 3D waterfall ----------
   spectrum(g, w, h, u, m, y0, dt, d, title) {
     const cam = this.cam, portrait = h > w * 1.05, cur = d.cur || [], n = cur.length || BINS;
+    const is24 = d.band === 4 || (d.hi && d.hi > 2000);
+    if (!this.peak || this.peak.length !== n) this.peak = new Float32Array(n).fill(-120);
     this.drag.tick(dt);
     cam.yaw = T.clamp(cam.yaw, -0.8, 0.8);
     cam.frame(w / 2, portrait ? h * 0.42 : h * 0.5, portrait ? w * 1.05 : Math.min(w * 0.7, h * 1.2));
@@ -180,7 +190,9 @@ void main(){
     // peak hold (falls slowly)
     let mi = 0;
     for (let i = 0; i < n; i++) { this.peak[i] = Math.max(cur[i] ?? -120, this.peak[i] - dt * 6); if (cur[i] > cur[mi]) mi = i; }
-    const pk = cur[mi] ?? -120, burst = pk > -70;
+    const pk = cur[mi] ?? -120;
+    const pkPct = is24 ? Math.round(Math.pow(lvl(pk), 1 / 0.75) * 100) : 0;
+    const burst = is24 ? (!!d.wb || pkPct >= 70) : pk > -70;
     this.flash = Math.max(burst ? 1 : 0, this.flash - dt * 1.5);
     // 'fake': terrain changes only with a new data row (~7 times/s) or camera rotation -
     // draw it into a separate layer and in other frames just paste the ready picture
@@ -229,7 +241,15 @@ void main(){
     for (let k = 0; k <= 8; k++) {
       const i = k / 8 * (n - 1), p = cam.p(X(i), 0, zF), f = d.lo + (d.hi - d.lo) * k / 8;
       g.fillStyle = k % 4 ? T.C.dim : T.C.acc; g.fillRect(p[0], p[1] - u * 0.3, 1, u * 0.6);
-      if (k % 2 === 0) T.txt(g, f.toFixed(2), p[0], p[1] + u * 1.2, u * (k % 4 ? 0.65 : 0.8), k % 4 ? T.C.label : T.C.hot, 'm', 'center');
+      if (k % 2 === 0) T.txt(g, is24 ? Math.round(f) : f.toFixed(2), p[0], p[1] + u * 1.2, u * (k % 4 ? 0.65 : 0.8), k % 4 ? T.C.label : T.C.hot, 'm', 'center');
+    }
+    if (is24) {
+      [[12, 'CH1'], [37, 'CH6'], [62, 'CH11'], [72, 'CH13'], [100, 'ISM']].forEach(([ch, lbl]) => {
+        if (ch >= n) return;
+        const p = cam.p(X(ch), 0, zF - 0.08);
+        g.fillStyle = `rgba(${T.RGB.acc},.45)`; g.fillRect(p[0], p[1] - u * 0.15, 1, u * 0.3);
+        T.txt(g, lbl, p[0], p[1] + u * 2.1, u * 0.55, T.C.dim, 'm', 'center');
+      });
     }
     T.bloom(this.cv, 0.8 + 0.5 * this.flash);
     // peak frequency callout
@@ -240,23 +260,26 @@ void main(){
       T.diamond(g, p[0], p[1], u * 0.6, burst ? T.C.alert : T.C.hot, false);
       g.strokeStyle = burst ? T.C.alert : `rgba(${T.RGB.hot},.7)`; g.lineWidth = 1;
       g.beginPath(); g.moveTo(p[0] + u * 0.5, p[1] - u * 0.5); g.lineTo(lx, ly); g.lineTo(lx + u * 10, ly); g.stroke();
-      T.txt(g, fpk.toFixed(3) + ' MHZ', lx, ly - u * 0.5, u * 1.25, burst ? T.C.alert : T.C.hot, 't');
-      T.txt(g, pk + ' DBM' + (burst ? '  · BURST' : ''), lx, ly + u * 1.1, u * 0.75, burst ? T.C.alert : T.C.label);
+      T.txt(g, (is24 ? Math.round(fpk) : fpk.toFixed(3)) + ' ' + T.tr('MHz').toUpperCase(), lx, ly - u * 0.5, u * 1.25, burst ? T.C.alert : T.C.hot, 't');
+      const subCall = is24 ? (pkPct + '% RPD' + (d.wb ? T.tr('  · WIDEBAND') : '')) : (pk + ' ' + T.tr('DBM') + (burst ? T.tr('  · BURST') : ''));
+      T.txt(g, subCall, lx, ly + u * 1.1, u * 0.75, burst ? T.C.alert : T.C.label);
     }
-    T.header(g, m, y0, w - 2 * m, u, title, `peak ${fpk.toFixed(2)} MHz  ${pk} dBm`, burst);
+    const hdrSub = is24 ? (T.t('sub.peak_24g', { f: Math.round(fpk), p: pkPct }) + (d.busy ? ' · ' + d.busy + ' ' + T.tr('CH').toLowerCase() : '')) : T.t('sub.peak_sub', { f: fpk.toFixed(2), p: pk });
+    T.header(g, m, y0, w - 2 * m, u, is24 ? 'Spectrum 2.4 GHz' : title, hdrSub, burst);
     this.chips(g, w, u, m, y0 + u * 3);
     // color scale
     const sx = m, sy = y0 + u * 3.3, sw = u * 9;
     for (let i = 0; i < 40; i++) { g.fillStyle = T.heat(i / 39); g.fillRect(sx + i * sw / 40, sy, sw / 40 + 0.5, u * 0.45); }
-    T.txt(g, '-110', sx, sy + u * 1.4, u * 0.62, T.C.dim); T.txt(g, '-40 DBM', sx + sw, sy + u * 1.4, u * 0.62, T.C.dim, 'm', 'right');
-    T.footer(g, m, h - u * 2.2, w - 2 * m, u, 'drag: orbit  ·  time flows into depth', `${Math.min(T.glOrbit && T.GL.ok ? 48 : ROWS, S.subWf.length)} rows · receive only`);
+    T.txt(g, is24 ? '0%' : '-110', sx, sy + u * 1.4, u * 0.62, T.C.dim); T.txt(g, is24 ? '100% RPD' : '-40 ' + T.tr('DBM'), sx + sw, sy + u * 1.4, u * 0.62, T.C.dim, 'm', 'right');
+    const rowCount = Math.min(T.glOrbit && T.GL.ok ? 48 : ROWS, S.subWf.length);
+    T.footer(g, m, h - u * 2.2, w - 2 * m, u, is24 ? 'drag: orbit  ·  126 ch (2400-2525 MHz)  ·  ISM' : 'drag: orbit  ·  time flows into depth', T.t(is24 ? 'sub.rows_24g' : 'sub.rows_rx', { n: rowCount }));
   },
 
   // ---------- MONITOR: level and bursts ----------
   monitor(g, w, h, u, m, y0, dt, d, title) {
     const portrait = h > w * 1.05, burst = !!d.burst, rssi = d.rssi || [];
     this.flash = Math.max(burst ? 1 : 0, this.flash - dt * 1.2);
-    T.header(g, m, y0, w - 2 * m, u, title, `${(d.mon || 0).toFixed(2)} MHz · floor ${d.floor} dBm · ${d.events || 0} events`, burst);
+    T.header(g, m, y0, w - 2 * m, u, title, T.t('sub.mon_status', { f: (d.mon || 0).toFixed(2), fl: d.floor, ev: d.events || 0 }), burst);
     this.chips(g, w, u, m, y0 + u * 3);
     const top = y0 + u * 6, bot = h - u * 3;
     const cx = m, cw = portrait ? w - 2 * m : (w - 2 * m) * 0.66, ch = portrait ? (bot - top) * 0.6 : bot - top;
@@ -270,7 +293,7 @@ void main(){
     if (d.floor != null) {
       g.setLineDash([u * 0.5, u * 0.4]); g.strokeStyle = `rgba(${T.RGB.label},.6)`;
       g.beginPath(); g.moveTo(L, Y(d.floor)); g.lineTo(Rr, Y(d.floor)); g.stroke(); g.setLineDash([]);
-      T.txt(g, 'FLOOR', Rr, Y(d.floor) - u * 0.35, u * 0.6, T.C.label, 'm', 'right');
+      T.txt(g, T.tr('FLOOR'), Rr, Y(d.floor) - u * 0.35, u * 0.6, T.C.label, 'm', 'right');
     }
     // line smoothing between packets
     if (!this.chart || this.chart.length !== rssi.length) this.chart = Float32Array.from(rssi);
@@ -288,29 +311,29 @@ void main(){
     T.bloom(this.cv, 0.55 + 0.6 * this.flash);
     // big value and banner
     const last = rssi.length ? rssi[rssi.length - 1] : -120;
-    T.txt(g, '// LEVEL', cx + u, top + u * 1.6, u * 1.0, T.C.acc, 't');
-    T.bigNum(g, last, cx + u * 6.5, top + u * 3.3, u * 2.8, burst ? T.C.alert : T.heat(0.3 + 0.7 * lvl(last)), 'DBM');
+    T.txt(g, T.tr('// LEVEL'), cx + u, top + u * 1.6, u * 1.0, T.C.acc, 't');
+    T.bigNum(g, last, cx + u * 6.5, top + u * 3.3, u * 2.8, burst ? T.C.alert : T.heat(0.3 + 0.7 * lvl(last)), T.tr('DBM'));
     {
       const bw = u * 13, bh = u * 2.4, bx = cx + cw - bw - u, by = top + u * 0.9, pulse = burst ? 0.6 + 0.4 * Math.sin(this.t * 10) : 1;
       T.cutPath(g, bx, by, bw, bh, u * 0.6);
       g.fillStyle = burst ? `rgba(${T.RGB.alert},${0.22 * pulse})` : `rgba(${T.RGB.acc},.06)`; g.fill();
       g.strokeStyle = burst ? T.C.alert : T.C.line; g.lineWidth = 1.2; g.stroke();
-      T.txt(g, burst ? '// BURST' : '// LISTENING', bx + bw / 2, by + bh * 0.68, u * 1.15, burst ? T.C.alert : T.C.label, 't', 'center');
+      T.txt(g, T.tr(burst ? '// BURST' : '// LISTENING'), bx + bw / 2, by + bh * 0.68, u * 1.15, burst ? T.C.alert : T.C.label, 't', 'center');
     }
     // event list
     const ex = portrait ? m : cx + cw + u, ey = portrait ? top + ch + u : top, ew = portrait ? w - 2 * m : w - m - ex, eh = portrait ? bot - ey : ch;
     T.panel(g, ex, ey, ew, eh, u);
-    T.txt(g, '// EVENTS', ex + u, ey + u * 1.6, u * 1.0, T.C.acc, 't');
+    T.txt(g, T.tr('// EVENTS'), ex + u, ey + u * 1.6, u * 1.0, T.C.acc, 't');
     T.txt(g, d.events || 0, ex + ew - u, ey + u * 1.8, u * 1.8, T.C.hot, 't', 'right');
     let yy = ey + u * 3.4;
     const evs = d.ev || [];
-    if (!evs.length) T.txt(g, 'NO BURSTS YET', ex + u, yy + u, u * 0.8, T.C.dim);
+    if (!evs.length) T.txt(g, T.tr('NO BURSTS YET'), ex + u, yy + u, u * 0.8, T.C.dim);
     for (const e of evs) {
       if (yy + u * 2.6 > ey + eh) break;
       const v = lvl(e.pk);
       g.fillStyle = T.C.line; g.fillRect(ex + u, yy + u * 2.3, ew - 2 * u, 1);
-      T.txt(g, T.ago(e.ago) + ' AGO', ex + u, yy + u * 0.9, u * 0.75, T.C.label);
-      T.txt(g, e.ms + ' MS', ex + u, yy + u * 1.9, u * 0.65, T.C.dim);
+      T.txt(g, T.t('sub.ago', { ago: T.ago(e.ago) }), ex + u, yy + u * 0.9, u * 0.75, T.C.label);
+      T.txt(g, T.t('sub.ms', { ms: e.ms }), ex + u, yy + u * 1.9, u * 0.65, T.C.dim);
       T.segBar(g, ex + ew * 0.42, yy + u * 0.8, ew * 0.3, u * 0.45, v, 8, false, e.pk > -55);
       T.txt(g, e.pk, ex + ew - u, yy + u * 1.6, u * 1.4, e.pk > -55 ? T.C.alert : T.heat(0.3 + 0.7 * v), 't', 'right');
       yy += u * 2.6;
@@ -328,7 +351,7 @@ void main(){
     const fresh = T.clamp(1 - (now - S.sensPkT) / 700);
     if (S.sensPkT !== this.pkSeen) { this.pkSeen = S.sensPkT; this.rev = 0; }
     this.rev = Math.min(1, (this.rev ?? 1) + dt / 0.6);
-    T.header(g, m, y0, w - 2 * m, u, 'Sensors 433.92', `${d.pk || 0} packets · noise ${d.noise || 0}`, false);
+    T.header(g, m, y0, w - 2 * m, u, 'Sensors 433.92', T.t('sub.sens_status', { pk: d.pk || 0, ns: d.noise || 0 }), false);
     const top = y0 + u * 3.6, bot = h - u * 3;
     const list = d.sensors || [];
     // table
@@ -336,27 +359,27 @@ void main(){
     T.panel(g, m, top, tw, th, u);
     const cols = [0.02, 0.32, 0.5, 0.63, 0.73, 0.9];                 // name, temp, humidity, battery, signal, when
     const X = k => m + tw * cols[k];
-    T.txt(g, '// SENSORS', X(0), top + u * 1.8, u * 1.0, T.C.acc, 't');
-    ['TEMP', 'HUM', 'BAT', 'SIGNAL', 'SEEN'].forEach((s, i) => T.txt(g, s, X(i + 1), top + u * 1.8, u * 0.75, T.C.dim));
+    T.txt(g, T.tr('// SENSORS'), X(0), top + u * 1.8, u * 1.0, T.C.acc, 't');
+    ['TEMP', 'HUM', 'BAT', 'SIGNAL', 'SEEN'].forEach((s, i) => T.txt(g, T.tr(s), X(i + 1), top + u * 1.8, u * 0.75, T.C.dim));
     let y = top + u * 3.2;
     if (!list.length) {
-      T.txt(g, 'NOTHING HEARD YET', X(0), y + u * 1.4, u * 1.1, T.C.label, 't');
-      T.txt(g, 'OUTDOOR THERMOMETERS (NEXUS, LACROSSE, ACURITE, BRESSER...), DOORBELLS, REMOTES', X(0), y + u * 2.8, u * 0.75, T.C.dim);
+      T.txt(g, T.tr('NOTHING HEARD YET'), X(0), y + u * 1.4, u * 1.1, T.C.label, 't');
+      T.txt(g, T.tr('OUTDOOR THERMOMETERS (NEXUS, LACROSSE, ACURITE, BRESSER...), DOORBELLS, REMOTES'), X(0), y + u * 2.8, u * 0.75, T.C.dim);
     }
     for (const r of list) {
       if (y + rowH > top + th) break;
       const stale = r.ago > 600, rem = r.kind === 'remote' || r.kind === 'rolling';
       g.globalAlpha = stale ? 0.45 : 1;
       if (r.ago < 2) { g.fillStyle = `rgba(${T.RGB.acc},.10)`; g.fillRect(m + u * 0.5, y, tw - u, rowH - u * 0.3); }
-      const nm = rem ? (r.kind === 'rolling' ? 'CAR KEY' : 'REMOTE / BELL') : String(r.p).toUpperCase();
+      const nm = rem ? T.tr(r.kind === 'rolling' ? 'CAR KEY' : 'REMOTE / BELL') : String(r.p).toUpperCase();
       g.font = `600 ${u * 1.2}px ${T.FT}`; T.txt(g, T.fit(g, nm, tw * 0.28), X(0), y + u * 1.35, u * 1.2, T.C.hot, 't');
-      T.txt(g, rem ? '#' + String(r.id).split('-').pop() + (r.btn != null ? '  BTN ' + r.btn : '') : 'CH ' + r.ch + '  ·  ' + r.n + '×', X(0), y + u * 2.5, u * 0.7, T.C.label);
+      T.txt(g, rem ? '#' + String(r.id).split('-').pop() + (r.btn != null ? '  BTN ' + r.btn : '') : T.tr('CH') + ' ' + r.ch + '  ·  ' + r.n + '×', X(0), y + u * 2.5, u * 0.7, T.C.label);
       if (r.t != null) { const ts = (r.t > 0 ? '+' : '') + r.t.toFixed(1); T.txt(g, ts, X(1), y + u * 2.3, u * 2.1, T.C.hot, 't'); T.txt(g, '°C', X(1) + T.tw(g, ts, u * 2.1, 't') + u * 0.3, y + u * 2.2, u * 0.8, T.C.label); }
       else T.txt(g, '—', X(1), y + u * 2, u * 1.2, T.C.dim, 't');
       T.txt(g, r.h != null ? r.h + '%' : '—', X(2), y + u * 2, u * 1.4, r.h != null ? T.C.hot : T.C.dim, 't');
-      T.txt(g, r.bat == null ? '—' : r.bat ? 'OK' : 'LOW', X(3), y + u * 2, u * 1.1, r.bat === 0 ? T.C.alert : r.bat ? T.C.label : T.C.dim, 't');
+      T.txt(g, r.bat == null ? '—' : r.bat ? T.tr('OK') : T.tr('LOW'), X(3), y + u * 2, u * 1.1, r.bat === 0 ? T.C.alert : r.bat ? T.C.label : T.C.dim, 't');
       T.segBar(g, X(4), y + u * 1.1, tw * 0.1, u * 0.55, T.pct(r.rssi), 8, false);
-      T.txt(g, r.rssi + ' DBM', X(4), y + u * 2.6, u * 0.65, T.C.dim);
+      T.txt(g, r.rssi + ' ' + T.tr('DBM'), X(4), y + u * 2.6, u * 0.65, T.C.dim);
       T.txt(g, T.ago(r.ago), X(5), y + u * 2, u * 1.1, r.ago < 60 ? T.C.hot : T.C.label, 't');
       g.globalAlpha = 1;
       g.fillStyle = T.C.line; g.fillRect(m + u, y + rowH - u * 0.2, tw - 2 * u, 1);
@@ -366,19 +389,19 @@ void main(){
     const ay = top + th + u, ah = bot - ay, L = d.last;
     T.panel(g, m, ay, tw, ah, u);
     if (fresh > 0) { T.cutPath(g, m, ay, tw, ah, u * 0.8); g.strokeStyle = `rgba(${T.RGB.acc},${0.6 * fresh})`; g.lineWidth = 2; g.stroke(); }
-    T.txt(g, '// LAST PACKET', m + u * 1.4, ay + u * 1.8, u * 1.0, T.C.acc, 't');
-    if (!L) { T.txt(g, 'NO PACKETS YET', m + u * 1.4, ay + u * 4, u * 0.9, T.C.dim); }
+    T.txt(g, T.tr('// LAST PACKET'), m + u * 1.4, ay + u * 1.8, u * 1.0, T.C.acc, 't');
+    if (!L) { T.txt(g, T.tr('NO PACKETS YET'), m + u * 1.4, ay + u * 4, u * 0.9, T.C.dim); }
     else {
-      const cls = { sensor: 'SENSOR', remote: 'REMOTE / BELL', rolling: 'ROLLING CODE', unknown: 'UNKNOWN', noise: 'NOISE' }[L.cls] || String(L.cls || '?').toUpperCase();
-      T.txt(g, `${L.p && L.p !== '?' && L.cls === 'sensor' ? L.p + ' · ' : ''}${cls}  ·  ${T.ago(L.ago ?? 0)} AGO  ·  ${L.rssi} DBM`, m + tw - u * 1.4, ay + u * 1.8, u * 0.85, L.cls === 'sensor' ? T.C.hot : T.C.label, 'm', 'right');
+      const cls = T.tr({ sensor: 'SENSOR', remote: 'REMOTE / BELL', rolling: 'ROLLING CODE', unknown: 'UNKNOWN', noise: 'NOISE' }[L.cls] || String(L.cls || '?').toUpperCase());
+      T.txt(g, `${L.p && L.p !== '?' && L.cls === 'sensor' ? L.p + ' · ' : ''}${cls}  ·  ${T.t('sub.ago', { ago: T.ago(L.ago ?? 0) })}  ·  ${L.rssi} ${T.tr('DBM')}`, m + tw - u * 1.4, ay + u * 1.8, u * 0.85, L.cls === 'sensor' ? T.C.hot : T.C.label, 'm', 'right');
       const fx = m + u * 1.4, fw = portrait ? tw - u * 2.8 : tw * 0.3, fy = ay + u * 3.6;
       const rows = [['MOD', L.mod], ['BITS', L.bits + (L.rows > 1 ? '  ×' + L.rows : '')], ['PULSES', L.pulses], ['PULSE', L.short === L.long ? L.short + ' µS' : L.short + ' / ' + L.long + ' µS'], ['GAP', L.gs + ' / ' + L.gl + ' µS'], ['SYNC', L.gap + ' µS']];
-      if (L.hex) rows.push(['HEX', L.hex.toUpperCase()]); else if (L.hash) rows.push(['ID', '#' + L.hash + '  (code not shown)']);
+      if (L.hex) rows.push(['HEX', L.hex.toUpperCase()]); else if (L.hash) rows.push(['ID', '#' + L.hash]);
       const per = portrait ? 2 : 1, rh = u * 1.55;
       rows.forEach(([k, v], i) => {
         const cx = fx + (i % per) * (fw / per), cy = fy + Math.floor(i / per) * rh;
         if (cy > ay + ah - u * 0.8) return;
-        T.txt(g, k, cx, cy, u * 0.72, T.C.dim);
+        T.txt(g, T.tr(k), cx, cy, u * 0.72, T.C.dim);
         g.font = `600 ${u * 1.05}px ${T.FT}`; T.txt(g, T.fit(g, String(v), fw / per - u * 4.5), cx + u * 4.2, cy + u * 0.05, u * 1.05, T.C.hot, 't');
       });
       const wx = portrait ? fx : fx + fw + u, wy = portrait ? fy + Math.ceil(rows.length / per) * rh : fy - u * 1.2, ww = portrait ? tw - u * 2.8 : m + tw - u * 1.4 - wx, wh = ay + ah - wy - u * 1.2;
@@ -401,7 +424,7 @@ void main(){
     g.lineTo(cx, lo);
     g.strokeStyle = sensor ? T.C.acc : T.C.label; g.lineWidth = 2; g.stroke();
     if (rev < 1) { g.fillStyle = T.C.hot; g.fillRect(lim - 1, y, 2, h); }
-    T.txt(g, (tot / 1000).toFixed(1) + ' MS SHOWN', x + w - u * 0.4, y + h - u * 0.4, u * 0.65, T.C.dim, 'm', 'right');
+    T.txt(g, T.t('sub.ms_shown', { ms: (tot / 1000).toFixed(1) }), x + w - u * 0.4, y + h - u * 0.4, u * 0.65, T.C.dim, 'm', 'right');
   },
 });
 })();

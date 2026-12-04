@@ -30,7 +30,7 @@ T.views.push({
     if (I.t !== this.irSeen) { this.irSeen = I.t; this.irRev = 0; }
     this.irRev = Math.min(1, this.irRev + dt / 0.55);
     const hold = d && d.rep && now - I.t < 1200, fresh = d ? T.clamp(1 - (now - I.t) / 900) : 0;
-    T.header(g, m, y0, w - 2 * m, u, 'IR · whose remote?', d ? `${I.n} presses · last ${AGO(now - I.t)} ago` : 'listening · 38 kHz', false);
+    T.header(g, m, y0, w - 2 * m, u, 'IR · whose remote?', d ? T.t('probe.ir_status', { n: I.n, ago: AGO(now - I.t) }) : 'listening · 38 kHz', false);
     const top = y0 + u * 3.6, bot = h - u * 3;
     if (!d) { this.irIdle(g, w, h, u, top, bot); T.bloom(this.cv, 0.7); T.footer(g, m, h - u * 2.2, w - 2 * m, u, 'point any remote at TENGEN and press a button', 'receive only · nothing is sent'); return; }
     const lw = portrait ? w - 2 * m : (w - 2 * m) * 0.64, lh = portrait ? (bot - top) * 0.62 : bot - top;
@@ -43,7 +43,7 @@ T.views.push({
       g.beginPath(); g.arc(rcx, rcy, Math.max(4, rr), 0, T.TAU); g.stroke();
     }
     const x0 = m + u * 1.4;
-    T.txt(g, '// LAST CODE', x0, top + u * 1.8, u * 1.0, T.C.acc, 't');
+    T.txt(g, T.tr('// LAST CODE'), x0, top + u * 1.8, u * 1.0, T.C.acc, 't');
     T.drawSealChar(g, m + lw - u * 3.1, top + u * 0.85, u * 2.1, hold ? '注' : '探', hold ? T.C.alert : T.C.acc, fresh > 0.2);
     // protocol large + HOLD
     const px = Math.min(u * 5.4, lw * 0.11);
@@ -51,30 +51,30 @@ T.views.push({
     if (hold) {
       const hx = x0 + T.tw(g, d.p, px, 't') + u * 1.2, hy = top + u * 2.4 + px * 0.35, pulse = 0.6 + 0.4 * Math.sin(this.t * 9);
       T.cutPath(g, hx, hy, u * 5, u * 2, u * 0.5); g.fillStyle = `rgba(${T.RGB.alert},${0.25 * pulse})`; g.fill(); g.strokeStyle = T.C.alert; g.lineWidth = 1.2; g.stroke();
-      T.txt(g, 'HOLD', hx + u * 2.5, hy + u * 1.45, u * 1.1, T.C.alert, 't', 'center');
+      T.txt(g, T.tr('HOLD'), hx + u * 2.5, hy + u * 1.45, u * 1.1, T.C.alert, 't', 'center');
     }
     let y = top + u * 3.6 + px;
     g.font = `500 ${u * 1.7}px ${T.FC}`;
-    T.txt(g, T.fit(g, d.brand || 'unknown brand', lw - u * 3), x0, y + u * 0.6, u * 1.7, d.brand ? T.C.hot : T.C.label, 'c');
-    T.txt(g, d.brand ? 'LIKELY · GUESS BY ADDRESS' : 'NO MATCH IN THE BRAND TABLE', x0, y + u * 2, u * 0.75, T.C.dim);
+    T.txt(g, T.fit(g, d.brand || T.tr('unknown brand'), lw - u * 3), x0, y + u * 0.6, u * 1.7, d.brand ? T.C.hot : T.C.label, 'c');
+    T.txt(g, T.tr(d.brand ? 'LIKELY · GUESS BY ADDRESS' : 'NO MATCH IN THE BRAND TABLE'), x0, y + u * 2, u * 0.75, T.C.dim);
     y += u * 3.6;
     // fields
     const fields = [['ADDR', T.hexs(d.addr, 2)], ['CMD', T.hexs(d.cmd, 2)], ['BITS', String(d.bits)]];
     const fw = (lw - u * 2.8) / 3;
     fields.forEach(([k, v], i) => {
       const fx = x0 + i * fw;
-      T.txt(g, k, fx, y, u * 0.8, T.C.dim);
+      T.txt(g, T.tr(k), fx, y, u * 0.8, T.C.dim);
       g.font = `600 ${u * 2.3}px ${T.FT}`; T.txt(g, T.fit(g, v, fw - u), fx, y + u * 2.4, u * 2.3, T.C.hot, 't');
     });
     y += u * 4.6;
     // pulse shape (mark up, space down), drawn left to right
     const wx = x0, ww = lw - u * 2.8, wy = y + u * 0.6, wh = Math.max(u * 3, top + lh - wy - u * 2.6);
-    T.txt(g, '// PULSES · ' + (d.raw ? d.raw.length : 0) + ' EDGES', wx, y, u * 0.8, T.C.acc);
+    T.txt(g, T.t('probe.ir_pulses', { n: d.raw ? d.raw.length : 0 }), wx, y, u * 0.8, T.C.acc);
     this.wave(g, d.raw || [], wx, wy, ww, wh, u, this.irRev, T.C.acc);
     // history
     const hx = portrait ? m : m + lw + u, hy = portrait ? top + lh + u : top, hw = portrait ? w - 2 * m : w - m - hx, hh = portrait ? bot - hy : lh;
     T.panel(g, hx, hy, hw, hh, u);
-    T.txt(g, '// HISTORY', hx + u, hy + u * 1.8, u * 1.0, T.C.acc, 't');
+    T.txt(g, T.tr('// HISTORY'), hx + u, hy + u * 1.8, u * 1.0, T.C.acc, 't');
     let ly = hy + u * 3.6;
     for (let i = 0; i < I.hist.length; i++) {
       if (ly + u * 2.6 > hy + hh) break;
@@ -109,8 +109,8 @@ T.views.push({
     }
     const sz = Math.max(u * 2.4, R * 0.42);
     T.drawSealChar(g, cx - sz / 2, cy - sz / 2, sz, '眼', T.C.acc, false);
-    T.txt(g, 'POINT ANY REMOTE AT TENGEN', cx, cy + R + u * 2.8, u * 1.65, T.C.hot, 't', 'center');
-    T.txt(g, 'PRESS A BUTTON — WE GUESS WHOSE REMOTE IT IS', cx, cy + R + u * 4.4, u * 0.85, T.C.label, 'm', 'center');
+    T.txt(g, T.tr('POINT ANY REMOTE AT TENGEN'), cx, cy + R + u * 2.8, u * 1.65, T.C.hot, 't', 'center');
+    T.txt(g, T.tr('PRESS A BUTTON — WE GUESS WHOSE REMOTE IT IS'), cx, cy + R + u * 4.4, u * 0.85, T.C.label, 'm', 'center');
   },
   // square wave from durations [mark, space, ...] (us)
   wave(g, raw, x, y, w, h, u, rev, col) {
@@ -144,7 +144,7 @@ T.views.push({
     if (N.t !== this.nfcSeen) { this.nfcSeen = N.t; this.tap = 0; }
     this.tap = Math.min(1, this.tap + dt / 1.2);
     const on = d && now - N.t < 4000;
-    T.header(g, m, y0, w - 2 * m, u, 'NFC · what card?', d ? `${N.hist.length} cards · last ${AGO(now - N.t)} ago` : 'scanning · 13.56 MHz');
+    T.header(g, m, y0, w - 2 * m, u, 'NFC · what card?', d ? T.t('probe.nfc_status', { n: N.hist.length, ago: AGO(now - N.t) }) : 'scanning · 13.56 MHz');
     const top = y0 + u * 3.6, bot = h - u * 3;
     const lw = portrait ? w - 2 * m : (w - 2 * m) * 0.44, lh = portrait ? (bot - top) * 0.42 : bot - top;
     // scene: reader (stick) and card
@@ -178,21 +178,21 @@ T.views.push({
     g.strokeStyle = on ? T.C.hot : T.C.dim; g.lineWidth = 1.2;
     for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(kx + cw * 0.84, ky + ch * 0.2, u * (0.5 + k * 0.45), -0.8, 0.8); g.stroke(); }
     if (d && on && /bank|emv/i.test(d.fam)) T.txt(g, '•••• •••• •••• ••••', kx + cw * 0.09, ky + ch * 0.8, u * 0.9, T.C.label);
-    T.txt(g, on ? 'ON THE READER' : d ? 'LAST CARD ' + AGO(now - N.t) + ' AGO' : 'TOUCH A CARD TO TENGEN', cx, Math.min(top + lh - u, ry + cw * 0.36), u * 0.95, on ? T.C.hot : T.C.label, 't', 'center');
+    T.txt(g, on ? T.tr('ON THE READER') : d ? T.t('probe.nfc_last', { ago: AGO(now - N.t) }) : T.tr('TOUCH A CARD TO TENGEN'), cx, Math.min(top + lh - u, ry + cw * 0.36), u * 0.95, on ? T.C.hot : T.C.label, 't', 'center');
     // data card
     const ix = portrait ? m : m + lw + u, iy = portrait ? top + lh + u : top, iw = portrait ? w - 2 * m : w - m - ix, ih = portrait ? bot - iy : lh;
     T.panel(g, ix, iy, iw, ih, u);
     if (!d) {
-      T.txt(g, '// WAITING FOR A CARD', ix + u * 1.4, iy + u * 2, u * 1.0, T.C.acc, 't');
+      T.txt(g, T.tr('// WAITING FOR A CARD'), ix + u * 1.4, iy + u * 2, u * 1.0, T.C.acc, 't');
       const lines = ['transit cards, door keys, NFC stickers, bank cards', 'shows the card type and public tag data', 'bank cards: number and name are never read'];
-      lines.forEach((s, i) => T.txt(g, s.toUpperCase(), ix + u * 1.4, iy + u * (4 + i * 1.6), u * 0.8, T.C.label));
+      lines.forEach((s, i) => T.txt(g, T.tr(s).toUpperCase(), ix + u * 1.4, iy + u * (4 + i * 1.6), u * 0.8, T.C.label));
     } else {
       const x0 = ix + u * 1.4, mw = iw - u * 2.8;
-      T.txt(g, '// CARD', x0, iy + u * 2, u * 1.0, T.C.acc, 't');
+      T.txt(g, T.tr('// CARD'), x0, iy + u * 2, u * 1.0, T.C.acc, 't');
       T.drawSealChar(g, ix + iw - u * 3.1, iy + u * 0.85, u * 2.1, on ? '接' : '感', T.C.acc, on);
       let y = iy + u * 5.2;
       const fpx = Math.min(u * 3.4, mw * 0.09);
-      g.font = `600 ${fpx}px ${T.FT}`; T.txt(g, T.fit(g, d.fam || 'unknown card', mw), x0, y, fpx, T.C.hot, 't');
+      g.font = `600 ${fpx}px ${T.FT}`; T.txt(g, T.fit(g, d.fam || T.tr('unknown card'), mw), x0, y, fpx, T.C.hot, 't');
       y += u * 1.7;
       g.font = `500 ${u * 1.1}px ${T.FC}`; T.txt(g, T.fit(g, d.hint || '', mw), x0, y, u * 1.1, T.C.label, 'c');
       y += u * 2.8;
@@ -202,17 +202,17 @@ T.views.push({
         g.font = `500 ${u * 1.9}px ${T.FC}`; T.txt(g, T.fit(g, v, fw - u), x0 + i * fw, y + u * 2.2, u * 1.9, T.C.hot, 'c');
       });
       y += u * 4;
-      if (/bank|emv/i.test(d.fam)) { T.txt(g, 'NUMBER AND NAME ARE NOT READ — ONLY "IS IT A PAYMENT CARD"', x0, y, u * 0.8, T.C.alert); y += u * 1.8; }
+      if (/bank|emv/i.test(d.fam)) { T.txt(g, T.tr('NUMBER AND NAME ARE NOT READ — ONLY "IS IT A PAYMENT CARD"'), x0, y, u * 0.8, T.C.alert); y += u * 1.8; }
       const nd = d.ndef || [];
       if (nd.length) {
-        T.txt(g, '// TAG SAYS', x0, y, u * 0.9, T.C.acc, 't'); y += u * 1.8;
+        T.txt(g, T.tr('// TAG SAYS'), x0, y, u * 0.9, T.C.acc, 't'); y += u * 1.8;
         for (const r of nd) { if (y > iy + ih - u * 6) break; g.font = `500 ${u * 1.3}px ${T.FC}`; T.txt(g, T.fit(g, r, mw), x0, y, u * 1.3, T.C.hot, 'c'); y += u * 1.9; }
       }
       // recent cards
       const hy = iy + ih - u * 1.2 - Math.min(3, N.hist.length - 1) * u * 1.4;
       if (N.hist.length > 1) {
         g.fillStyle = T.C.line; g.fillRect(x0, hy - u * 1.6, mw, 1);
-        T.txt(g, 'EARLIER', x0, hy - u * 0.4, u * 0.7, T.C.dim);
+        T.txt(g, T.tr('EARLIER'), x0, hy - u * 0.4, u * 0.7, T.C.dim);
         for (let i = 1; i < Math.min(4, N.hist.length); i++) {
           const e = N.hist[i], yy = hy + (i - 1) * u * 1.4 + u * 0.9;
           g.font = `500 ${u * 0.8}px ${T.FC}`; T.txt(g, T.fit(g, e.fam + '  ' + e.uid, mw * 0.75), x0, yy, u * 0.8, T.C.label, 'c');

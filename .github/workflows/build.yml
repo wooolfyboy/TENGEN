@@ -44,6 +44,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: tools/webapp/package-lock.json
+
       - uses: actions/cache@v4
         with:
           path: |
@@ -54,11 +60,17 @@ jobs:
       - name: Install PlatformIO and esptool
         run: pip install platformio "esptool==4.8.1"
 
-      - name: Tablet page is up to date
-        run: python tools/webapp/build.py --check
+      - name: Webapp Vite build & i18n check
+        run: |
+          cd tools/webapp
+          npm ci --no-audit --no-fund
+          cd ../..
+          python tools/webapp/build.py --check
 
-      - name: Build
-        run: pio run
+      - name: Build firmware and WebUI LittleFS
+        run: |
+          pio run
+          pio run -t buildfs
 
       - name: Make image and installer
         run: |
@@ -68,18 +80,21 @@ jobs:
           esptool.py --chip esp32s3 merge_bin -o dist/tengen_full_0x0.bin \
             0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$APP0" 0x10000 $B/firmware.bin
           cp $B/firmware.bin dist/tengen_firmware_ota.bin
+          cp $B/littlefs.bin dist/tengen_webui.bin
           # single-file installer (English and Russian on one page): open in Chrome/Edge → "Install"
-          python tools/flasher/make_flasher.py dist/tengen_full_0x0.bin dist/flash_tengen.html "${{ inputs.release_tag || github.ref_name }}"
+          python tools/flasher/make_flasher.py dist/tengen_full_0x0.bin dist/flash_tengen.html "${{ inputs.release_tag || github.ref_name }}" --webui dist/tengen_webui.bin
           ls -la dist
 
       - name: Size budgets (fail if something grew unexpectedly; raise the limit on purpose if it should)
         run: |
           fail=0
           check() { s=$(stat -c %s "$1"); echo "$1: $s / $2 bytes"; [ "$s" -le "$2" ] || { echo "::error::$1 is over budget ($s > $2)"; fail=1; }; }
-          check dist/tengen_firmware_ota.bin 2830000    # OTA firmware: 2.69 MB on v2.0-test5
-          check dist/flash_tengen.html      4150000    # installer: 3.94 MB
-          gz=$(python3 -c "import re;t=open('src/web/tablet_page.h').read();print(len(re.findall(r'0x[0-9a-fA-F]{2}',t)))")
-          echo "tablet page (gzip): $gz / 245000 bytes"; [ "$gz" -le 245000 ] || { echo "::error::tablet page is over budget ($gz > 245000)"; fail=1; }
+          check dist/tengen_firmware_ota.bin 2830000    # OTA firmware (without embedded tablet_page.h)
+          check dist/flash_tengen.html      4150000    # gzipped firmware + webui installer
+          wui=$(stat -c %s dist/tengen_webui.bin)
+          echo "dist/tengen_webui.bin: $wui / 1048576 bytes"; [ "$wui" -eq 1048576 ] || { echo "::error::tengen_webui.bin must be 1048576 bytes ($wui)"; fail=1; }
+          gz=$(python3 -c "import json;m=json.load(open('tools/webapp/dist_fs/manifest.json'));print(m['totalGz'])")
+          echo "webui dist_fs (gzip): $gz / 900000 bytes"; [ "$gz" -le 900000 ] || { echo "::error::webui dist_fs is over budget ($gz > 900000)"; fail=1; }
           exit $fail
 
       - uses: actions/upload-artifact@v5
@@ -192,6 +207,10 @@ jobs:
           java-version: '21'
           cache: 'gradle'
 
+      - name: Webapp deps
+        working-directory: tools/webapp
+        run: npm ci --no-audit --no-fund
+
       - name: Web page + Capacitor sync
         working-directory: app
         run: |
@@ -257,6 +276,9 @@ jobs:
         run: |
           python -m py_compile tools/desktop/*.py tools/pc_monitor/pc_monitor.py tools/webapp/build.py tools/flasher/make_flasher.py
           python tools/desktop/test_events.py
+          python tools/desktop/test_bridge.py
+          python tools/desktop/test_transport.py
+          python tools/desktop/test_audit.py
           python -c "import sys; sys.path.insert(0,'tools/pc_monitor'); sys.path.insert(0,'tools/desktop'); import webview, serial, psutil, tengen_desktop; print('ok')"
 
       - name: Build exe
@@ -273,3 +295,40 @@ jobs:
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/tengen_desktop.exe
+
+  # Fast static checks and unit tests on every build run
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Webapp bundle, i18n & JS syntax
+        run: |
+          cd tools/webapp
+          npm ci --no-audit --no-fund
+          cd ../..
+          python tools/webapp/build.py --check
+          node tools/webapp/test_audit.mjs
+          find tools/webapp/src -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Python syntax & desktop alert tests
+        run: |
+          python -m py_compile tools/desktop/*.py tools/pc_monitor/pc_monitor.py tools/webapp/build.py tools/flasher/make_flasher.py
+          python tools/desktop/test_events.py
+          python tools/desktop/test_bridge.py
+          python tools/desktop/test_transport.py
+          python tools/desktop/test_audit.py
+
+      - name: Host OOK decoder compile check
+        run: g++ -O1 -std=gnu++17 -Isrc tools/ook_test/test_ook.cpp src/subghz/ook.cpp -o /tmp/test_ook
+
+      - name: Host Intelligence Engine tests
+        run: python tools/intel_test/run_tests.py

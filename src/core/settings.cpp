@@ -516,7 +516,7 @@ static void setEnter() { g_setPage = 0; g_setItem = 0; irEvilSetLearn(false); }
 static void setLeave() { irEvilSetLearn(false); settingsSaveNow(); }
 static void setInfo(int i, SubItem& it) {
   it.name = LT(PAGE_NAMES[i]); it.desc = LT(PAGE_DESCS[i]);
-  int ids[S_NUM]; sprintf(it.value, "%d", pageItems(i, ids));
+  int ids[S_NUM]; snprintf(it.value, sizeof(it.value), "%d", pageItems(i, ids));
 }
 static int  setNow() { return g_setPage; }
 static void setOpen(int p) { g_setPage = p; g_setItem = 0; irEvilSetLearn(p == P_EMERG); }

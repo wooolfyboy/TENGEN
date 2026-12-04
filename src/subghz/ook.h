@@ -50,3 +50,7 @@ struct OokInfo {
 int  ookDecode(const OokTrain& t, OokMsg* out, int maxOut);
 // parse the packet shape (always); dec = what ookDecode found
 void ookAnalyze(const OokTrain& t, OokInfo& info, const OokMsg* dec, int nDec);
+
+// optional declarative profile hook (registered by decodersBegin; keeps standalone ook_test link clean)
+typedef int (*OokDeclHook)(const OokTrain& t, OokMsg* out, int maxOut);
+void ookSetDeclHook(OokDeclHook fn);

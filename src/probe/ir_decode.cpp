@@ -112,6 +112,12 @@ static uint32_t rawHash(const uint16_t* d, int n) {        // fingerprint of an 
   return h;
 }
 
+static IrDeclHook s_irDeclHook = nullptr;
+
+void irSetDeclHook(IrDeclHook fn) {
+  s_irDeclHook = fn;
+}
+
 bool irDecode(const uint16_t* d, int n, IrCode& c) {
   memset(&c, 0, sizeof(c));
   if (n < 3) return false;
@@ -145,6 +151,7 @@ bool irDecode(const uint16_t* d, int n, IrCode& c) {
   if (decodeSony(d, n, c)) return true;
   if (decodeRc6(d, n, c)) return true;
   if (decodeRc5(d, n, c)) return true;
+  if (s_irDeclHook && s_irDeclHook(d, n, c)) return true;
   // unrecognized: raw burst with a fingerprint (same button = same fingerprint)
   if (n < 7) return false;                                 // 3 flashes or fewer: probably noise
   setP(c, "RAW"); c.addr = 0; c.cmd = rawHash(d, n); c.bits = (n + 1) / 2;
@@ -153,6 +160,7 @@ bool irDecode(const uint16_t* d, int n, IrCode& c) {
 
 // ---------- "whose remote": by address and protocol. Honest "probably" only. ----------
 const char* irBrand(const IrCode& c) {
+  if (c.brand && c.brand[0]) return c.brand;
   const char* p = c.proto;
   if (!strcmp(p, "NEC")) {
     switch (c.addr) {

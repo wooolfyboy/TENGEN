@@ -22,6 +22,7 @@
 #include "core/menu.h"
 #include "core/settings.h"
 #include "core/timeutil.h"
+#include "link/frame.h"
 #include "pc/pc.h"
 
 #define MIC_CLK   39
@@ -490,4 +491,38 @@ void audioStreamJson(String& o) {
     o += buf;
   }
   o += '}';
+}
+
+size_t audioStreamCbor(uint8_t* out, size_t cap) {
+  bool live = s_micRun && g_micOk && g_micDiag.blocks > 0;
+  uint8_t flags = (uint8_t)((g_micEn ? 1 : 0) | (live ? 2 : 0));
+  CborWriter w(out, cap);
+  w.writeArray(8);
+  w.writeUint(TEL_SND);
+  w.writeUint(flags);
+  if (!live) {
+    w.writeInt(0);
+    w.writeInt(0);
+    w.writeUint(0);
+    w.writeUint(0);
+    w.writeBytes(nullptr, 0);
+    w.writeBytes(nullptr, 0);
+    return w.ok() ? w.size() : 0;
+  }
+  int32_t lv10 = (int32_t)lroundf(constrain(g_au.level, -200.0f, 50.0f) * 10.0f);
+  int32_t pk10 = (int32_t)lroundf(constrain(g_au.peak, -200.0f, 50.0f) * 10.0f);
+  uint32_t hz  = (uint32_t)constrain((int)g_au.domHz, 0, 99999);
+  uint32_t e100 = (uint32_t)lroundf(constrain(g_au.energy, 0.0f, 99.0f) * 100.0f);
+  uint8_t bands[AU_BANDS];
+  for (int k = 0; k < AU_BANDS; k++) bands[k] = (uint8_t)constrain((int)(g_au.bands[k] * 255), 0, 255);
+  uint8_t wave[64];
+  for (int i = 0; i < 64; i++) wave[i] = (uint8_t)(int8_t)constrain(g_au.wave[i * AU_WAVE / 64] >> 8, -127, 127);
+
+  w.writeInt(lv10);
+  w.writeInt(pk10);
+  w.writeUint(hz);
+  w.writeUint(e100);
+  w.writeBytes(bands, AU_BANDS);
+  w.writeBytes(wave, 64);
+  return w.ok() ? w.size() : 0;
 }

@@ -33,6 +33,7 @@ void drawArcGauge(int cx, int cy, int r, int thick, int pct, uint16_t col, uint1
 // main menu icons
 void iconBluetooth(int x, int y, uint16_t c, uint16_t bg);
 void iconWifi(int x, int y, uint16_t c, uint16_t bg);
+void iconRepeater(int x, int y, uint16_t c, uint16_t bg);
 void iconGear(int x, int y, uint16_t c, uint16_t bg);
 void iconAntenna(int x, int y, uint16_t c, uint16_t bg);
 void iconMic(int x, int y, uint16_t c, uint16_t bg);
