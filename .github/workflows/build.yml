@@ -97,7 +97,7 @@ jobs:
           echo "webui dist_fs (gzip): $gz / 900000 bytes"; [ "$gz" -le 900000 ] || { echo "::error::webui dist_fs is over budget ($gz > 900000)"; fail=1; }
           exit $fail
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ github.sha }}
           path: dist/*
@@ -177,7 +177,7 @@ jobs:
           python tools/make_techdoc.py ru dist/TENGEN-tech-doc-ru.pdf
           ls -la dist
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: techdoc-${{ github.sha }}
           path: dist/*.pdf
@@ -250,7 +250,7 @@ jobs:
           mkdir -p ../../dist
           cp app/build/outputs/apk/release/app-release.apk ../../dist/tengen_tablet.apk
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: tablet-apk-${{ github.sha }}
           path: dist/tengen_tablet.apk
@@ -290,7 +290,7 @@ jobs:
       - name: Build exe
         run: python tools/desktop/build_exe.py
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-exe-${{ github.sha }}
           path: dist/tengen_desktop.exe

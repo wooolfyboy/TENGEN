@@ -37,7 +37,7 @@ jobs:
         run: python tools/desktop/build_xplat.py mac
       - name: Smoke run (start the app for 25 s, check the log)
         run: TENGEN_NO_TRAY=1 python tools/desktop/smoke_run.py "dist/TENGEN Desktop.app/Contents/MacOS/TENGEN Desktop" 25
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-mac-${{ github.sha }}
           path: dist/TENGEN-Desktop-mac.zip
@@ -114,7 +114,7 @@ jobs:
           chmod +x appimagetool
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool $A dist/TENGEN-Desktop-linux-x86_64.AppImage
           ls -la dist
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux-${{ github.sha }}
           path: dist/TENGEN-Desktop-linux-x86_64.AppImage
