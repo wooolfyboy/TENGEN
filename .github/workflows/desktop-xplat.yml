@@ -14,14 +14,16 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   mac:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install
@@ -37,13 +39,17 @@ jobs:
         run: python tools/desktop/build_xplat.py mac
       - name: Smoke run (start the app for 25 s, check the log)
         run: TENGEN_NO_TRAY=1 python tools/desktop/smoke_run.py "dist/TENGEN Desktop.app/Contents/MacOS/TENGEN Desktop" 25
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-mac-${{ github.sha }}
           path: dist/TENGEN-Desktop-mac.zip
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/TENGEN-Desktop-mac.zip
       - name: Release
         if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag }}
           files: dist/TENGEN-Desktop-mac.zip
@@ -52,8 +58,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: System libraries (Qt WebEngine, audio, AppImage)
@@ -114,13 +120,17 @@ jobs:
           chmod +x appimagetool
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool $A dist/TENGEN-Desktop-linux-x86_64.AppImage
           ls -la dist
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux-${{ github.sha }}
           path: dist/TENGEN-Desktop-linux-x86_64.AppImage
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/TENGEN-Desktop-linux-x86_64.AppImage
       - name: Release
         if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag }}
           files: dist/TENGEN-Desktop-linux-x86_64.AppImage

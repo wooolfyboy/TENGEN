@@ -29,6 +29,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -38,19 +40,19 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: tools/webapp/package-lock.json
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.platformio
@@ -97,14 +99,21 @@ jobs:
           echo "webui dist_fs (gzip): $gz / 900000 bytes"; [ "$gz" -le 900000 ] || { echo "::error::webui dist_fs is over budget ($gz > 900000)"; fail=1; }
           exit $fail
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ github.sha }}
           path: dist/*
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.bin
+            dist/*.html
+
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
@@ -132,8 +141,10 @@ jobs:
             | **tengen_desktop.exe** | TENGEN Desktop for Windows: the dashboard and PC monitor, over USB or Wi-Fi. |
             | **TENGEN-Desktop-mac.zip**, **TENGEN-Desktop-linux-x86_64.AppImage** | TENGEN Desktop for macOS and Linux — *experimental*: built and smoke-tested automatically, not yet tested on real hardware. Reports welcome. |
             | **TENGEN-tech-doc-en.pdf**, **TENGEN-tech-doc-ru.pdf** | Technical documentation: architecture, protocols, algorithms, build. |
+            | **SHA256SUMS.txt** | SHA-256 checksums for all release files (every binary is also cryptographically attested via GitHub Artifact Attestations). |
 
             The EXE is not code-signed, so Windows SmartScreen may warn at first start: *More info → Run anyway*.
+            Verify build provenance: `gh attestation verify <file> --repo wooolfyboy/TENGEN`.
 
             ## Установка
 
@@ -151,8 +162,10 @@ jobs:
             | **tengen_desktop.exe** | TENGEN Desktop для Windows: панель управления и монитор ПК, по USB или Wi-Fi. |
             | **TENGEN-Desktop-mac.zip**, **TENGEN-Desktop-linux-x86_64.AppImage** | TENGEN Desktop для macOS и Linux — *экспериментально*: собирается и проходит пробный запуск автоматически, на реальных компьютерах ещё не проверялся. Будем рады отзывам. |
             | **TENGEN-tech-doc-en.pdf**, **TENGEN-tech-doc-ru.pdf** | Техническая документация: архитектура, протоколы, алгоритмы, сборка. |
+            | **SHA256SUMS.txt** | Контрольные суммы SHA-256 для всех файлов релиза (все бинарники также криптографически заверены через GitHub Artifact Attestations). |
 
             EXE не подписан, поэтому при первом запуске SmartScreen может предупредить: *«Подробнее» → «Выполнить в любом случае»*.
+            Проверка подлинности сборки: `gh attestation verify <файл> --repo wooolfyboy/TENGEN`.
 
 
   # Technical documentation PDFs (docs/tech/en, docs/tech/ru): pandoc -> HTML -> headless Chrome.
@@ -161,9 +174,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: firmware            # the release is created by the firmware job; this only adds the PDFs
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -177,14 +190,19 @@ jobs:
           python tools/make_techdoc.py ru dist/TENGEN-tech-doc-ru.pdf
           ls -la dist
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: techdoc-${{ github.sha }}
           path: dist/*.pdf
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.pdf
+
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/*.pdf
@@ -195,19 +213,19 @@ jobs:
     runs-on: ubuntu-latest
     needs: firmware
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -250,14 +268,19 @@ jobs:
           mkdir -p ../../dist
           cp app/build/outputs/apk/release/app-release.apk ../../dist/tengen_tablet.apk
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: tablet-apk-${{ github.sha }}
           path: dist/tengen_tablet.apk
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/tengen_tablet.apk
+
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/tengen_tablet.apk
@@ -267,9 +290,9 @@ jobs:
     runs-on: windows-latest
     needs: firmware                  # firmware creates the release; this only adds the exe
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -290,14 +313,19 @@ jobs:
       - name: Build exe
         run: python tools/desktop/build_exe.py
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-exe-${{ github.sha }}
           path: dist/tengen_desktop.exe
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/tengen_desktop.exe
+
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: dist/tengen_desktop.exe
@@ -306,13 +334,13 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -338,3 +366,31 @@ jobs:
 
       - name: Host Intelligence Engine tests
         run: python tools/intel_test/run_tests.py
+
+  checksums:
+    runs-on: ubuntu-latest
+    needs: [firmware, techdoc, android, desktop]
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: all-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          mkdir -p dist
+          (cd all-artifacts && sha256sum * | sort -k2) > dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums-${{ github.sha }}
+          path: dist/SHA256SUMS.txt
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          files: dist/SHA256SUMS.txt
