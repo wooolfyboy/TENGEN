@@ -8,7 +8,7 @@
 
 Bluetooth · Wi-Fi · Sub-GHz · IR · NFC · sound · PC monitor turned into a living tactical HUD<br>
 on the LilyGO T-Embed CC1101 Plus, on a tablet (TENGEN Tablet) and on a computer (TENGEN Desktop).<br>
-**Receive only.** TENGEN never transmits on the air and never writes to cards.
+**Receive-only sensing.** TENGEN never transmits on CC1101/nRF24/IR and never writes to cards.
 
 [![release](https://img.shields.io/github/v/release/wooolfyboy/TENGEN?include_prereleases&style=flat-square&color=3fd9ff&label=release)](https://github.com/wooolfyboy/TENGEN/releases/latest)
 [![build](https://img.shields.io/github/actions/workflow/status/wooolfyboy/TENGEN/build.yml?style=flat-square&label=build)](https://github.com/wooolfyboy/TENGEN/actions/workflows/build.yml)
@@ -47,14 +47,16 @@ on the LilyGO T-Embed CC1101 Plus, on a tablet (TENGEN Tablet) and on a computer
 | | Section | What it shows |
 |:-:|---|---|
 | 📶 | **Bluetooth** | how many devices are nearby and what they are: phones, earbuds, watches, **item trackers**; AT-radar, BLE thermometers |
-| 🎯 | **Locator 2x** | 2-stick BLE room triangulation with an **M5StickC Plus** ("Ear #2") over ESP-NOW, 1-tap calibration |
-| 🛜 | **Wi-Fi** | networks around you, channel load, air activity, finding the spot with the best signal |
-| 📻 | **Sub-GHz** | 315 / 433 / 868 / 915 MHz: spectrum, waterfall, bursts; **433 MHz outdoor weather sensors** |
-| 🔦 | **IR · NFC** | "whose remote?" — protocol, brand, button code, **emergency IR shutdown**; "what card?" — card or tag type |
-| 🎙 | **Sound** | spectrum, 3D terrain, oscilloscope — from the microphone or from your computer's audio |
-| 🛰 | **HQ** | **Command** (all sources on one screen), **Holo 3D**, **Locator 3D**, **Archive** (Time-Machine), **Autopilot** |
-| 📓 | **Watch** | **Black Box** autonomous stealth RF recorder (PSRAM + LittleFS) with Time-Machine playback in HQ |
-| 💻 | **PC** | computer load, **now playing**, volume and track control |
+| 🎯 | **Locator / Swarm** | 2D/3D BLE room trilateration (up to **6 nodes** over encrypted `TGN2` ESP-NOW: **M5StickC Plus**, ESP32-C3/S3/C5) plus **5 GHz Wi-Fi** offloading via ESP32-C5 |
+| 🛜 | **Wi-Fi** | networks around you, channel load, air activity, passive link diagnostics, finding the spot with the best signal |
+| 📡 | **Wi-Fi Repeater** | pocket 2.4 GHz NAT repeater (`AP+STA` with NAPT), configured right on the device |
+| 📻 | **Sub-GHz · 2.4G** | 315 / 433 / 868 / 915 MHz (`CC1101`) + **2.4 GHz wideband spectrum (`nRF24`)**, waterfall, bursts, **433 MHz outdoor weather sensors** |
+| 🔦 | **IR · NFC** | "whose remote?" — protocol, brand, button code, **emergency IR shutdown**; "what card?" — card/tag type; **JSON decoders** without reflashing |
+| 🎙 | **Sound** | 32-band SIMD spectrum (`esp-dsp`), 3D terrain, oscilloscope — from the microphone or from your computer's audio |
+| 🛰 | **HQ & Intel** | **Command**, **Holo 3D**, **Locator 3D**, **Archive**, **Autopilot** + **Intelligence Engine** (learned places, Evil Twin, 433 jamming, **Co-Travel anti-stalking**) |
+| 📓 | **Watch** | **Black Box** autonomous stealth RF recorder (PSRAM + **microSD** / LittleFS) with Time-Machine playback in HQ |
+| 📋 | **Audit** | offline RF site survey and self-contained **HTML / PDF audit report** export (DENKO or KURENAI theme) |
+| 💻 | **PC · Smart Home** | computer load, **now playing**, volume + in **TENGEN Desktop**: local **Home Assistant (MQTT)** bridge and **IR/NFC macros** |
 | 🌀 | **Gallery** | 4D hypercube, torus, Life, pendulum, **planetarium**, **the ISS above you**, radio weather |
 | ⚙️ | **Settings** | general, per section, **alerts** and **emergency** — the same on the device, tablet and computer |
 
@@ -134,15 +136,18 @@ A section runs **only while it is open**: in the main menu the radios, microphon
 
 </details>
 
-### 🎯 Locator 2x (Stereo BLE Triangulation)
+### 🎯 Locator & Swarm (Up to 6 Nodes + 5 GHz Offloading)
 
-Pair the T-Embed with an **M5StickC Plus** running the ultra-low-power **Ear #2** firmware (`nodes/m5stickc_plus/`).
-Ear #2 scans BLE and streams RSSI snapshots over **ESP-NOW (Channel 6)** to the T-Embed, which matches devices,
-applies 1D Kalman filtering, and computes 2D room coordinates `(X, Z)` with a confidence radius.
+Pair the T-Embed with 1 to 5 external nodes — **M5StickC Plus**, **ESP32-C3 SuperMini**, **ESP32-S3 Zero**, or **ESP32-C5** running the **Unified Ear** firmware (`nodes/ear_unified/`, backward-compatible with `nodes/m5stickc_plus/`).
+Nodes scan BLE (and **5 GHz Wi-Fi** on ESP32-C5) and stream snapshots over encrypted **ESP-NOW (`TGN2`, Channel 6, compatible with `TGN1`)** to the T-Embed coordinator, which runs a weighted 2D/3D Levenberg-Marquardt solver to compute room coordinates with an error radius.
 
 - **Wheel**: adjust baseline distance between Stick #1 and Stick #2 (1–12 m).
-- **Wheel press**: 1-tap **Reference Anchor calibration** (place a known phone between the sticks to calibrate antenna offset and room drift).
-- **HQ › Locator 3D** on a tablet or PC renders a live WebGL dual-source interference field, 3D receiver monoliths, filter modes (`ALL`, `2X ONLY`, `NEAR`), and device naming.
+- **Wheel press**: 1-tap **Reference Anchor calibration** (calibrates antenna offsets and room path-loss exponent).
+- **HQ › Locator 3D** on a tablet or PC renders 1–6 3D receiver monoliths, trilateration spheres, filter modes (`ALL`, `2X ONLY`, `NEAR`), and device naming.
+
+### 📡 Wi-Fi Repeater (2.4 GHz NAT Router)
+
+Built-in pocket Wi-Fi repeater (`AP+STA` + native lwIP NAPT): connects to an upstream 2.4 GHz router and broadcasts its own access point (`TENGEN-EXT` by default) with live client count, RSSI, and DL/UL throughput telemetry. Pick an upstream network from the scanner, set passwords with the wheel keyboard, and start/stop with one click — relaying continues in the background when you return to the menu.
 
 ### 🛜 Wi-Fi
 
@@ -156,15 +161,15 @@ applies 1D Kalman filtering, and computes 2D room coordinates `(X, Z)` with a co
 
 <sub>ESP32-S3 sees 2.4 GHz only. Scanning is passive: packet contents are never read, only headers for counting.</sub>
 
-### 📻 Sub-GHz (CC1101)
+### 📻 Sub-GHz (CC1101) & 2.4 GHz Spectrum (nRF24)
 
 | Screen | What it shows |
 |---|---|
-| **Spectrum** | a ±2 MHz sweep around 315 / 433 / 868 / 915 MHz plus a **waterfall** — the air's history |
+| **Spectrum** | ±2 MHz sweep around 315 / 433 / 868 / 915 MHz (`CC1101`) + **2.4 GHz ISM** (`2400–2525 MHz` via onboard `nRF24L01+`) plus a **waterfall** — the air's history |
 | **Monitor** | one frequency and its **bursts**: key fobs, gates, doorbells, sensors |
 | **Sensors** | 433 MHz outdoor thermometers (Nexus, Rubicson, LaCrosse, Acurite, Bresser, Fine Offset…) and a pulse analysis of the last packet |
 
-<sub>The radio is never switched to transmit. Remotes and doorbells show only a fingerprint; codes are not stored.</sub>
+<sub>CC1101 and nRF24 are never switched to transmit. Remotes and doorbells show only a fingerprint; codes are not stored. Custom OOK / IR / BLE protocols can be loaded without recompiling from `/decoders/*.json` (examples in `docs/decoders/`).</sub>
 
 ### 🔦 IR · NFC
 
@@ -181,15 +186,17 @@ applies 1D Kalman filtering, and computes 2D room coordinates `(X, Z)` with a co
 **Source** — Settings › Sound › Source: auto / mic / PC. With TENGEN Desktop the screens follow the audio
 playing on the computer — clean, no microphone.
 
-### 🛰 HQ
+### 🛰 HQ, Intelligence & RF Audit
 
-Five sub-views in the tablet/desktop UI (styled in Evangelion MAGI × Zen):
+Five HQ sub-views in the tablet/desktop UI (styled in Evangelion MAGI × Zen) plus the **Audit** view:
 
 - **Command**: everything on one screen — radio horizon (Bluetooth, Wi-Fi, 433 MHz sensors), air-activity level with per-source breakdown, outdoor temperature, sound, last remote and card, event log, and the **Time-Machine** archive scrubber.
+- **Contextual Intelligence (`IntelEngine`)**: automatically learns GPS-free Wi-Fi place fingerprints and 24-hour baselines (Welford's algorithm), detecting **433 MHz jamming**, **Wi-Fi Evil Twin**, new stationary emitters (**Room Snapshot**), and **Co-Travel anti-stalking** (a tracker following you across multiple environments).
 - **Holo 3D**: interactive 360° WebGL Sephirotic / AT-Field dome with toggleable RF layers and live event shockwaves.
-- **Locator 3D**: 2-stick stereo triangulation room view (when paired with M5StickC Plus Ear #2).
-- **Archive**: Black Box event log and telemetry replay from PSRAM + LittleFS.
+- **Locator 3D**: 3D room trilateration view (when paired with 1–5 `Unified Ear` / `Ear #2` nodes).
+- **Archive**: Black Box event log, Time-Machine replay, and CSV/JSON export from PSRAM + microSD / LittleFS.
 - **Autopilot**: Cinema Director mode that cycles through 3D/HUD views, hides chrome when idle, and jumps to live RF / IR / NFC / tracker events.
+- **Audit (RF Site Survey)**: dedicated walkthrough / overnight survey view exporting a self-contained offline **HTML / PDF report** (DENKO or KURENAI print theme).
 
 **Alerts** are configurable: what counts as "near", when a new device or a tracker raises an alert, sensitivity,
 the attention and alarm thresholds, which sources count, blinking and the "接近警告" plate.
@@ -197,10 +204,10 @@ The same settings live in Settings › Alerts on the device, tablet and computer
 
 ### 📓 Watch (Black Box)
 
-Autonomous stealth RF recorder ("Дозор") built on a PSRAM ring buffer + 2 MB LittleFS archive (`/bb/`):
+Autonomous stealth RF recorder ("Дозор") built on a PSRAM ring buffer + **microSD** daily archive (`/tengen/bb/YYYYMMDD.bbf/.bbe`, up to 512 MB) with automatic fallback to internal LittleFS:
 
 - **Stealth Watch**: when armed, periodically wakes BLE, Wi-Fi, Sub-GHz, and Sound to log 32-byte telemetry snapshots and 48-byte RF/probe events (15 s cycle on USB, 30 s on battery).
-- **Archive**: view recorded frames, events, and LittleFS usage on the device, or scrub through history with **Time-Machine** in **HQ › Command** and **HQ › Archive**.
+- **Archive**: view recorded frames, events, and storage usage on the device, or scrub and export history in **HQ › Command** and **HQ › Archive**.
 
 ### 🌀 Gallery
 
@@ -218,7 +225,7 @@ the device remembers them and keeps computing on its own, offline.</sub>
 ## 📱 TENGEN Tablet and TENGEN Desktop
 
 <div align="center">
-<img src="docs/tablet_sections.jpg" width="100%" alt="TENGEN Tablet — Bluetooth city, Wi-Fi channels, Sub-GHz spectrum, sound, PC, gallery">
+<img src="docs/tablet_sections.jpg" width="100%" alt="TENGEN Tablet — Bluetooth AT-radar, Holo 3D dome, Wi-Fi channels, Sub-GHz spectrum, sound, gallery">
 </div>
 
 Every section at full screen resolution: a volumetric AT-radar, Holo 3D dome, Locator 3D room field, Wi-Fi ridges, a deep Sub-GHz waterfall,
@@ -243,8 +250,7 @@ firmware and updates together with it.
 
 - Start: connect TENGEN with a cable and run `tengen_desktop.exe` — the device opens Web by itself.
   Modes: **USB**, **Wi-Fi**, **Auto** (the last choice is remembered). F11 — full screen, F2 — mode choice.
-- **Settings**: F2 → **⚙ Alerts & widget** — popups, the widget on top, and the window: interface scale (80–150%),
-  open full screen, start with the system (straight to the tray). Window size and position are remembered.
+- **Settings, Smart Home & Macros**: **F2 → ⚙ Alerts & widget** (or **Smart Home · MQTT** in **Settings › Actions**) — popups, always-on-top widget, UI scale (80–150%), start to tray, local **Home Assistant MQTT Discovery** bridge (LAN/localhost only: BLE & 433 MHz weather sensors, Intel state, IR/NFC triggers) and **local macros** (`%APPDATA%\TENGEN\macros.json` — trigger media keys, Focus mode, local LAN webhooks, or OS commands from an IR remote button or NFC tag tap).
 - The track title comes from the Windows "Now playing" panel; if an app doesn't report it there, from the
   window title (Spotify, a YouTube tab).
 - Log file: `%APPDATA%\TENGEN\desktop.log`.
@@ -303,8 +309,8 @@ Until a screen knows the device's theme, startup is plain black and white.
 
 ## 🔒 Privacy, the receive-only principle and responsible use
 
-- TENGEN **transmits nothing** on the air: CC1101 and IR are never switched to transmit, NFC only reads.
-  The only thing the device emits is its own Wi-Fi access point for the tablet, while Web is open.
+- TENGEN **transmits nothing** in sensing modes: CC1101, nRF24, and IR are never switched to transmit, NFC only reads, and Wi-Fi scanning is passive.
+  The only permitted local RF transmissions are its own Wi-Fi access point while **Web** is open, **ESP-NOW** telemetry between **Swarm** nodes, and the manually enabled **Wi-Fi Repeater**.
 - It shows only what devices already broadcast to everyone around. Wi-Fi packet contents are never read,
   remote codes are not stored, bank card numbers and names are not read.
 - Everything works **offline**, with no cloud: data never leaves the device and your tablet/computer.
@@ -341,7 +347,7 @@ but the type and vendor can't always be known.
 <details>
 <summary><b>Does it see 5 GHz networks?</b></summary>
 
-No, ESP32-S3 works in 2.4 GHz only.
+The onboard ESP32-S3 radio works in 2.4 GHz only. For **5 GHz Wi-Fi** visibility, pair an external **ESP32-C5** Swarm node running `nodes/ear_unified/` — it streams discovered 5 GHz networks to TENGEN over ESP-NOW.
 
 </details>
 
@@ -366,24 +372,26 @@ You need [PlatformIO](https://platformio.org/). One firmware for both languages:
 
 ```bash
 pio run
+pio run -t buildfs
 ```
 
-Board profile — `boards/T_Embed_PN532.json` (from the LilyGO repository). A single image for offset `0x0`:
+Board profile — `boards/T_Embed_PN532.json` (from the LilyGO repository), 16 MB partition table — `boards/partitions_tengen_16mb.csv`.
+Merged firmware image for offset `0x0` (when flashing manually via `esptool`, also flash `littlefs.bin` / `tengen_webui.bin` at `0xef0000`; to preserve NVS settings, prefer `flash_tengen.html`):
 
 ```bash
 esptool --chip esp32s3 merge-bin -o tengen_full_0x0.bin 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 boot_app0.bin 0x10000 firmware.bin
 ```
 
-Single-file flasher: `python tools/flasher/make_flasher.py tengen_full_0x0.bin flash_tengen.html vX.Y`.
+Single-file flasher (skips NVS and flashes `webui` at `0xef0000`): `python tools/flasher/make_flasher.py tengen_full_0x0.bin flash_tengen.html vX.Y --webui .pio/build/t-embed-cc1101/littlefs.bin`.
 
 </details>
 
 <details>
-<summary><b>Tablet page</b></summary>
+<summary><b>WebApp (tablet & desktop UI)</b></summary>
 
-`tools/webapp/src` (HTML, CSS, JS) → `python3 tools/webapp/build.py` → `src/web/tablet_page.h`.
-UI text is written in English; Russian is the built-in dictionary `tools/webapp/i18n/ru.json`, applied when text
-is drawn; the page follows the device language live. CI check: `build.py --check`.
+`tools/webapp/src` (Vite + ESM, HTML, CSS, JS) → `python3 tools/webapp/build.py` → `tools/webapp/dist_fs/` (gzipped bundles + `manifest.json` for the 1 MB LittleFS `webui` partition).
+UI text is written in English; `tools/webapp/i18n/en.json` and `ru.json` are checked for 100% key parity (`check_i18n.py`).
+CI check: `python tools/webapp/build.py --check`.
 Without a device: `python3 tools/webapp/mock.py page.html 8090 [ru] [kurenai]`.
 
 </details>
@@ -410,18 +418,20 @@ Without a device: `python3 tools/webapp/mock.py page.html 8090 [ru] [kurenai]`.
 
 ```
 src/main.cpp              startup and main loop
-src/core/                 menu, display, themes, buttons, power, battery, settings, LEDs, blackbox
-src/ble/ src/wifi/        Bluetooth and Wi-Fi
-src/locator/              2-stick stereo BLE triangulation (ESP-NOW)
-src/subghz/               CC1101 (receive only): spectrum, monitor, 433 MHz sensors
-src/probe/                IR receiver and NFC (read only)
-src/audio/                microphone, spectrum, PC audio
-src/web/                  Wi-Fi access point, pages, API, OTA, USB link
-src/link/                 non-blocking PSRAM serial output queue
+src/core/                 menu, display, themes, buttons, power, battery, settings, RadioScheduler, StorageFS (SD/LittleFS), decoders, blackbox
+src/ble/ src/wifi/        Bluetooth, Wi-Fi, diagnostics, and Wi-Fi Repeater (NAPT)
+src/intel/                Contextual Intelligence Engine: place profiles, anomalies, Co-Travel anti-stalking
+src/locator/ src/swarm/   Swarm 2D/3D BLE trilateration & 5 GHz offloading (ESP-NOW TGN2/TGN1)
+src/subghz/               CC1101 (receive only) & nRF24 (2.4 GHz spectrum): spectrum, monitor, 433 MHz sensors
+src/probe/                IR receiver and NFC (read only) + declarative decoders
+src/audio/                microphone (esp-dsp SIMD FFT), spectrum, PC audio
+src/web/                  Wi-Fi AP, LittleFS WebUI, WebSocket /ws, API, OTA, USB link
+src/link/                 binary COBS+CBOR+CRC16 protocol & non-blocking PSRAM output queue
 src/pc/  src/gallery/     PC monitor; gallery, sky, globe, radio weather
-nodes/m5stickc_plus/      ultra-low-power "Ear #2" firmware for M5StickC Plus
-tools/webapp/             tablet page (EN/RU)
-tools/desktop/            TENGEN Desktop
+nodes/ear_unified/        unified Swarm Ear firmware (M5StickC Plus / C3 / S3 / C5)
+tools/webapp/             modular WebApp (Vite + ESM, EN/RU, RF Audit)
+tools/desktop/            TENGEN Desktop (USB/Wi-Fi, PC monitor, MQTT/HA bridge, IR/NFC macros)
+tools/intel_test/         standalone C++17 host test suites
 tools/flasher/            single-file flasher (esptool-js)
 tools/sim/                screen simulator
 ```
