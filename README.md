@@ -250,7 +250,6 @@ firmware and updates together with it.
 - Log file: `%APPDATA%\TENGEN\desktop.log`.
 - The EXE is not code-signed (that needs a paid certificate), so at first start Windows SmartScreen may say
   "Windows protected your PC" — press **More info → Run anyway**.
-- The old console monitor `pc_monitor_windows.zip` is still in the releases but is no longer needed.
 
 </details>
 
