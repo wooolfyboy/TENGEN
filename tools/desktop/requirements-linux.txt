@@ -1,5 +1,5 @@
 # TENGEN Desktop для Linux: окно на Qt WebEngine (PySide6) + монитор ПК
-pywebview>=5.0
+pywebview>=6.2.1
 QtPy
 PySide6
 pyserial
