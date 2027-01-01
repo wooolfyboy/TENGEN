@@ -1,5 +1,5 @@
 # приложение для компьютера (Windows): окно + монитор ПК
-pywebview>=5.0
+pywebview>=6.2.1
 pyserial
 psutil
 pycaw
